@@ -1,0 +1,269 @@
+{
+  "schema": "yl-leasing.v1",
+  "period": "2026-12",
+  "synthetic": true,
+  "currency": "CNY",
+  "amountUnit": "fen",
+  "rows": [
+    {
+      "key": "AR|2026-12|YL-2026-A101-V1|rent",
+      "amount": 2400000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-A101-V1|service",
+      "amount": 170000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-A101-V1|promo",
+      "amount": 20000
+    },
+    {
+      "key": "RC|YS202612001|rent",
+      "amount": 2400000
+    },
+    {
+      "key": "RC|YS202612001|service",
+      "amount": 170000
+    },
+    {
+      "key": "RC|YS202612001|promo",
+      "amount": 20000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-A102-V1|rent",
+      "amount": 850000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-A102-V1|service",
+      "amount": 60000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-A102-V1|promo",
+      "amount": 20000
+    },
+    {
+      "key": "RC|YS202612002|rent",
+      "amount": 850000
+    },
+    {
+      "key": "RC|YS202612002|service",
+      "amount": 60000
+    },
+    {
+      "key": "RC|YS202612002|promo",
+      "amount": 20000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-A103-V2|rent",
+      "amount": 1850000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-A103-V2|service",
+      "amount": 130000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-A103-V2|promo",
+      "amount": 20000
+    },
+    {
+      "key": "RC|YS202612003|rent",
+      "amount": 800000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-A104-V1|rent",
+      "amount": 1450000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-A104-V1|service",
+      "amount": 100000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-A104-V1|promo",
+      "amount": 20000
+    },
+    {
+      "key": "RC|YS202612004|rent",
+      "amount": 1450000
+    },
+    {
+      "key": "RC|YS202612004|service",
+      "amount": 100000
+    },
+    {
+      "key": "RC|YS202612004|promo",
+      "amount": 20000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-A106-V1|rent",
+      "amount": 1800000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-A106-V1|service",
+      "amount": 140000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-A106-V1|promo",
+      "amount": 20000
+    },
+    {
+      "key": "RC|YS202612006|rent",
+      "amount": 1800000
+    },
+    {
+      "key": "RC|YS202612006|service",
+      "amount": 140000
+    },
+    {
+      "key": "RC|YS202612006|promo",
+      "amount": 20000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-B101-V1|rent",
+      "amount": 2800000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-B101-V1|service",
+      "amount": 210000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-B101-V1|promo",
+      "amount": 20000
+    },
+    {
+      "key": "RC|YS202612007|rent",
+      "amount": 2800000
+    },
+    {
+      "key": "RC|YS202612007|service",
+      "amount": 210000
+    },
+    {
+      "key": "RC|YS202612007|promo",
+      "amount": 20000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-B103-V1|rent",
+      "amount": 1450000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-B103-V1|service",
+      "amount": 100000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-B103-V1|promo",
+      "amount": 20000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-B104-V1|rent",
+      "amount": 2500000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-B104-V1|service",
+      "amount": 190000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-B104-V1|promo",
+      "amount": 20000
+    },
+    {
+      "key": "RC|YS202612010|rent",
+      "amount": 2500000
+    },
+    {
+      "key": "RC|YS202612010|service",
+      "amount": 190000
+    },
+    {
+      "key": "RC|YS202612010|promo",
+      "amount": 20000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-C101-V1|rent",
+      "amount": 2200000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-C101-V1|service",
+      "amount": 150000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-C101-V1|promo",
+      "amount": 20000
+    },
+    {
+      "key": "RC|YS202612011|rent",
+      "amount": 2200000
+    },
+    {
+      "key": "RC|YS202612011|service",
+      "amount": 150000
+    },
+    {
+      "key": "RC|YS202612011|promo",
+      "amount": 20000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-C103-V1|rent",
+      "amount": 1300000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-C103-V1|service",
+      "amount": 90000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-C103-V1|promo",
+      "amount": 20000
+    },
+    {
+      "key": "RC|YS202612013|rent",
+      "amount": 1300000
+    },
+    {
+      "key": "RC|YS202612013|service",
+      "amount": 90000
+    },
+    {
+      "key": "RC|YS202612013|promo",
+      "amount": 20000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-C104-V1|rent",
+      "amount": 1900000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-C104-V1|service",
+      "amount": 130000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-C104-V1|promo",
+      "amount": 20000
+    },
+    {
+      "key": "RC|YS202612014|rent",
+      "amount": 1200000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-C106-V1|rent",
+      "amount": 3080000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-C106-V1|service",
+      "amount": 210000
+    },
+    {
+      "key": "AR|2026-12|YL-2026-C106-V1|promo",
+      "amount": 20000
+    },
+    {
+      "key": "RC|YS202612016|rent",
+      "amount": 3080000
+    },
+    {
+      "key": "RC|YS202612016|service",
+      "amount": 210000
+    },
+    {
+      "key": "RC|YS202612016|promo",
+      "amount": 20000
+    }
+  ]
+}

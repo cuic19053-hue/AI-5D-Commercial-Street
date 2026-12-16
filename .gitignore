@@ -1,0 +1,15 @@
+/AGENTS.md
+.DS_Store
+node_modules/
+.env
+.env.*
+*.pem
+*.key
+*.log
+private/
+uploads/
+*.pdf
+*.docx
+*.xlsx
+*.csv
+*.zip
