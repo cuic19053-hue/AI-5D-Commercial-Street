@@ -329,7 +329,7 @@
       <div id="archive-list">${archiveList(groups[filter])}</div>`;
   }
   function archive(){
-    return title('截至 '+L.DAY,search('店名、店品、面积、承租人')+btn('新建报价','quote','','primary','plus'))+
+    return title('截至 '+L.DAY,search('店名、店品、面积、承租人')+btn('AI 识别合同','contractAI','','','file')+btn('新建报价','quote','','primary','plus'))+
       `<section class="surface panel" id="archive-panel">${archivePanel()}</section>`;
   }
   function materialList(list){
@@ -526,7 +526,7 @@
   function editLease(key){
     const c=L.version(db,key),u=L.unit(db,c.unit),inForce=L.current(db,c.unit)===c;
     modal('编辑合同与租赁信息',mini(c.key,L.address(db,c.unit))+
-      helpText('仅填写演示资料。更正保留原版本号和操作记录。付款周期与押金仅作登记，已出账金额、缴款日及核销保持不变。')+
+      helpText(c.rentPlan?'更正租期、租金、周期请在合同详情点击「修改收款计划」。已出账及核销保持不变。':'仅填写演示资料。更正保留原版本号和操作记录。付款周期与押金仅作登记，已出账金额、缴款日及核销保持不变。')+
       '<div class="two">'+field('店铺名',input('tenant',c.tenant,'maxlength="24"'))+
       field('承租人',input('lessee',c.lessee,'maxlength="40" placeholder="请填写虚构代称"'))+
       amount('合同月租（元）',c.rent/100)+(inForce?field('建筑面积（㎡）',`<input name="area" value="${e(u.area)}" inputmode="decimal" maxlength="8" ${u.area?'required':'placeholder="待核"'}>`):'')+'</div>'+
@@ -618,6 +618,14 @@
       (u.remark?helpText('铺位备注　'+e(u.remark)):'')+'<h3>合同与报价记录</h3>'+(list.map(c=>`<div class="history-item"><div class="line"><b>${e(c.tenant)} · ${e(c.lessee||'承租人待核')} · ${yuan(c.rent)}/月</b>${badge(c.stage)}</div>${contractLink(c)}</div>`).join('')||'<p class="muted">尚无历史记录</p>')+reference,
       '',null,!u.unknown&&!L.next(db,id)?btn('新建报价','quote',id,'primary','plus'):'');
   }
+  function planLink(c){
+    const editable=c.signed||c.stage==='报价待审';
+    if(!c.rentPlan)return editable?btn('生成收款计划','contractAI',c.key,'link','calendar'):'';
+    const {rows}=c.rentPlan;
+    return '<div class="line"><b>固定租金 · '+rows.filter(r=>r.amount).length+' 笔 '+yuan(L.sum(rows.map(r=>r.amount)))+'</b>'+
+      (editable?btn('修改收款计划','contractAI',c.key,'link','calendar'):btn('导出收款计划','exportRent',c.key,'link','download'))+'</div>'+
+      '<small>'+(!c.signed?'未签预览 · ':'')+'计划不计入固定月账，已出账及核销保持不变。</small>';
+  }
   function detail(key){
     const c=L.version(db,key),i=L.steps.indexOf(c.stage),s=L.actions[c.stage];
     const trail=c.trail.map(a=>`<p><b>${e(a.role)} · ${e(a.action)}</b>　${e(a.memo)}</p>`).join('');
@@ -630,6 +638,7 @@
       ${info([['主营店品',e(goodsOf(c))],['付款周期 / 押金',e(feeCycle(c))+' · '+(c.deposit==null?'未登记':yuan(c.deposit))]])}
       ${info([['店铺名 / 铺位号',e(c.tenant)+' · '+addr(c.unit)],['承租人',e(c.lessee||'待核')],['建筑面积',area(L.unit(db,c.unit))],['合同月租',yuan(c.rent)],['起租日',c.start],['截止日',c.end]])}
       ${helpText(e(c.note)+(pre?'<br>较上一版本月租变化 '+delta(c.rent-pre.rent)+' 元。':'')+(low?'<br>报价低于指导月租 '+yuan(L.unit(db,c.unit).guide)+'，新报价需加签。':''))}
+      ${planLink(c)}
       <div class="line"><h3>材料检查 · ${Object.keys(c.files).length} / 4</h3>${btn('全部版本','unitHistory',c.unit,'link')}</div>
       <div class="items">${checklist}</div>
       ${trail?'<div class="trail">'+trail+'</div>':''}
@@ -1018,7 +1027,8 @@
     <h3>合同与档案</h3><p>空置铺默认 2027 年 1 月起租，在租铺从原合同到期次日开始。报价低于指导月租须特批，通过合同复核后才能用印、移交并归档。审批角色为模拟，补录仅记录材料编号。</p>
     <h3>应收与催缴</h3><p>月应收由合同租金、物业费和推广费组成。核销依次冲抵这三项。到期日早于演示日且余额大于零即为欠缴。催缴按逾期天数和余额套用模板，未接入任何发送服务。</p>
     <h3>预算与业财</h3><p>本月执行率分母为全铺指导租金加物业和推广费。2027 年预测按已用印租期覆盖的自然月天数比例计算。测算自年初起替换指定月数，未签月份计零。财务按唯一键逐条比对整数分。</p>
-    <h3>数据边界</h3><p>均为确定性规则，无在线模型。当前浏览器本地保存，适合单窗口演示。重置将清除本应用的演示修改，不影响其他应用。</p></div>`);
+    <h3>合同识别与收款计划</h3><p>在合同档案中提取脱敏条款，核对原文和各期金额后保存。离线版使用规则提取。按合同生成的计划独立于经营预算，不自动出账或发起催缴。</p>
+    <h3>数据边界</h3><p>当前浏览器本地保存，适合单窗口演示。重置将清除当前账套的演示修改和收款计划。</p></div>`);
   }
   function schema(){
     modal('业财接口样例',`<div class="prose"><p>示意接口 <code>POST /leasing/v1/entries</code>，当前仅本地 JSON 文件交换。每行按 key 幂等匹配，金额单位为人民币分。</p>
@@ -1250,6 +1260,11 @@
       case 'complete':return completeRecord(id);
       case 'editUnit':return editUnit(id);
       case 'editLease':return editLease(id);
+      case 'exportRent':return saveTable('收款计划_'+id,RentPlan.csv(L.version(db,id)));
+      case 'contractAI':return openContractAssistant({db,key:id,modal,escape:e,yuan,saveTable,done:c=>{
+        q='';filter='';selected=c.unit;
+        commit('收款计划已保存',()=>detail(c.key));
+      }});
       case 'quote':return quotation(id);
       case 'detail':return detail(id);
       case 'unitHistory':return unitHistory(id,el?.date);

@@ -3,6 +3,9 @@
 node_modules/
 .env
 .env.*
+contract-adapter.cjs
+contract-admin.md
+contract-provider
 *.pem
 *.key
 *.log

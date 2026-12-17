@@ -175,7 +175,7 @@
     check(validDate(start)&&validDate(end)&&start<=end,'请填写有效租期，截止日不能早于起租日');
     check(!db.contracts.some(c=>c!==exclude&&c.unit===id&&c.stage!=='已退回'&&start<=c.end&&end>=c.start),'租期与本铺已有合同或报价重叠');
   }
-  function editLease(db,key,form){
+  function editLease(db,key,form,{replanning=false}={}){
     const c=version(db,key),u=unit(db,c.unit);
     check(c.signed||c.stage==='报价待审','已进入审批的报价请先退回，再重新报价');
     const {start,end}=form;
@@ -188,6 +188,8 @@
     const changes={...leaseFields(db,form,c),start,end,rent:money(form.rent),
       tenant:short(form.tenant,'店铺名',24),lessee:short(form.lessee,'承租人',40),
       note:short(form.note,'合同条款',240)};
+    check(!c.rentPlan||replanning||['start','end','rent','cycle'].every(k=>changes[k]===c[k]),
+      '本合同已有收款计划，请从合同档案的「修改收款计划」一并更正租期、租金或周期');
     const area=String(form.area??'').trim()?readArea(form.area):u.area;
     check(area===u.area||current(db,c.unit)===c,'仅在租合同可更新铺位面积');
     const before=Object.fromEntries(Object.keys(changes).map(k=>[k,c[k]]));
@@ -215,6 +217,22 @@
     Object.assign(u,{area,areaSource:'演示补录',unknown:false});
     delete u.incomplete;
     log(db,id,'补录租约',c.key+' · '+start+' 至 '+end+'，未出账');
+    return c;
+  }
+  // 仅补录已线下签署的合同。不能替换已有版本，也不能把在审报价直接变成已签。
+  function importSigned(db,form){
+    const u=unit(db,form.unit),{start,end}=form;
+    validateTerm(db,u.id,start,end);
+    check(start<=DAY||!next(db,u.id),'本铺已有后续版本，请先核对合同档案');
+    const fields=leaseFields(db,form);
+    const tenant=short(form.tenant,'店铺名',24),lessee=short(form.lessee,'承租人代称',40);
+    const rent=money(form.rent),ref=short(form.ref,'签章合同索引',70);
+    check(!db.contracts.some(c=>c.files['签章合同']===ref),'签章合同索引已使用，请核对原档');
+    const c=makeContract(db,u,tenant,rent,start,end,'已归档','已签合同补录，固定租金按复核后的收款计划执行。');
+    // 仅登记人工核对的索引，其余材料照常进入缺件清单。
+    Object.assign(c,fields,{lessee,files:{'签章合同':ref}});
+    if(u.unknown){u.unknown=false;delete u.incomplete}
+    log(db,u.id,'补录已签合同',c.key+' · '+ref);
     return c;
   }
   function review(db){
@@ -751,6 +769,7 @@
     db.profileVersion=base.profileVersion;
   }
   const api={archiveGroups,archiveGap,initArchive,upgradeProfiles,operatingStatuses,setOperatingStatus,removeOperatingStatus,localSeed,fullSeed,FULL_KEY,cycles,editLease,editUnit,completeRecord,review,topics,visits,followUp,DAY,PERIOD,KEY,STREET_KEY,types,steps,actions,docs,sum,money,unit,version,current,next,latest,bill,person,record,address,areaText,segment,segments,renewalDates,owing,late,missing,status,totals,quote,advance,supplement,receive,saveDraft,plan,adjust,log,ledger,validateRows,reconcile,payload,readFinance,seed,directorySeed};
+  api.importSigned=importSigned;
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.Lease=api;
 })(globalThis);

@@ -1,0 +1,73 @@
+/* 限定在合同工具栏和复核窗口，不改变街区、台账及原有表单。 */
+dialog.rent-assistant{width:min(944px,100% - 24px)}
+.rent-assistant .dialog-head{background:#0e405c;color:#fff;padding-block:12px}
+.rent-assistant .dialog-head button{color:#fff}
+.rent-assistant .dialog-head button:hover{background:#ffffff16}
+.rent-assistant .dialog-foot{padding-block:12px}
+.rent-assistant .dialog-foot .link{margin-right:auto}
+.rent-assistant .rp [hidden]{display:none}
+.rp .rp-work{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:24px}
+.rp .rp-work>section{min-width:0}
+.rp .rp-source{padding-right:22px;border-right:1px solid var(--border)}
+.rp .rp-work h3{line-height:32px}
+.rp .rp-source textarea{min-height:226px;line-height:1.75;background:#fbfcfc}
+.rp .rp-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+.rp .rp-work .line:first-child{margin-bottom:8px}
+.rp .field{margin:0;gap:3px}
+.rp .field input,.rp .field select{min-height:35px;padding:5px 8px}
+.rp .rp-caption,.rp [data-feedback],.rp details{font-size:13px;color:var(--muted);line-height:1.65}
+.rp .rp-source .line:not(:first-child),.rp .rp-caption,.rp [data-feedback],.rp details,.rp>.field{margin-top:10px}
+.rp .rp-work .line .rp-caption{margin:0}
+.rp .rp-title{border-top:1px solid var(--border);margin-top:18px;padding-top:12px}
+.rp .rp-summary{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;padding:8px 12px;color:#135a55;background:#edf8f5;font-size:13px}
+.rp .rp-summary strong{font-size:15px}
+.rp .rp-warning,.rp [data-feedback].rp-warning{font-size:13px;color:#984611}
+.rp [data-feedback].rp-ok{color:#13735e}
+.rp [data-rows]{max-height:288px;overflow:auto}
+.rp [data-rows] table{min-width:0;width:100%;border-collapse:collapse;font-size:13px}
+.rp [data-rows] :is(th,td){text-align:left;padding:6px 8px;white-space:nowrap}
+.rp [data-rows] th{position:sticky;top:0;background:#f6f9fb;z-index:1}
+.rp [data-rows] input{width:125px;max-width:100%;font-size:13px;border:1px solid #cedbe0;padding:6px;border-radius:6px}
+.rp [data-rows] [data-due]{width:149px}
+.rp .rp-mode{margin-top:14px}
+.rp .confirm{margin-top:10px}
+.rp summary{cursor:pointer;color:var(--accent)}
+.rp details details{padding-left:12px}
+.rp button:disabled{opacity:.65;cursor:wait}
+@media(max-width:1040px){
+  .heading:has([data-act=contractAI]) .search{width:min(30vw,280px);min-width:0}
+  .heading:has([data-act=contractAI]) .actions>button{padding-inline:10px}
+}
+@media(max-width:760px){
+  .rp .rp-work{grid-template-columns:100%;gap:14px}
+  .rp .rp-source{border-right:0;padding:0}
+  .rp .rp-source textarea{min-height:112px;height:140px}
+  .rp [data-rows] :is(tbody,table){display:block}
+  .rp [data-rows] thead{display:none}
+  .rp [data-rows] tr{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:center;padding:10px 0;gap:6px;border-bottom:1px solid var(--border)}
+  .rp [data-rows] tr td:nth-child(n){border:0;padding:0;min-width:0;font-size:12px;background:transparent}
+  .rp [data-rows] tr td:first-child:before{content:'期次 '}
+  .rp [data-rows] tr td:nth-child(2){grid-row:2;grid-column:1/-1}
+  .rp [data-rows] tr td:nth-child(3):before{content:'减免 '}
+  .rp [data-rows] tr td:nth-child(4):before{content:'应付日';display:block}
+  .rp [data-rows] tr td:nth-child(5):before{content:'应付金额（元）';display:block}
+  .rp [data-rows] input,.rp [data-rows] [data-due]{min-width:0;width:100%;padding-inline:3px}
+}
+@media(max-width:660px){
+  .heading:has(+.panel #archive-list) .actions:has([data-act=contractAI]){grid-template-columns:minmax(0,1fr) auto auto}
+  .heading:has(+.panel #archive-list) .actions:has([data-act=contractAI]) .search{width:100%}
+  .rent-assistant .dialog-content{padding:12px}
+  .rp .rp-fields{gap:9px}
+  .rp .field :is(input,select){font-size:13px;padding-inline:3px}
+}
+@media(max-width:480px){
+  .heading:has(+.panel #archive-list) .actions:has([data-act=contractAI]){grid-template-columns:1fr 1fr}
+  .heading:has([data-act=contractAI]) .search{grid-column:1/-1}
+  .rent-assistant .dialog-foot{gap:6px;padding:9px}
+  .rent-assistant .dialog-foot button{padding-inline:6px}
+  .rent-assistant .dialog-foot button.link{padding:0;font-size:12px}
+  .rp .rp-work .line{flex-wrap:wrap;gap:4px}
+}
+@media(max-width:370px){
+  .rp .rp-fields{grid-template-columns:minmax(0,1fr)}
+}

@@ -5,13 +5,18 @@ import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {createChannel} from './feishu.mjs';
 import {localPage} from './local-shops.mjs';
+import {contractProviders,contractRequest} from './contract-reader.mjs';
 const base=new URL('../',import.meta.url);
 const assets=new Set(['index.html','style.css','street.css','presentation.css','elevation.svg','examples/south-aerial.jpg','examples/street-panorama.webp','examples/walkthrough-5d.mp4',
   'directory','domain','timeline','feishu-report','operations','footage','insights','vendor/three.min','vendor/street-assets','streetscape','frontage',
-  'architecture','camera','scene','briefing','vendor/narration','presentation','street','map','push','app'].map(
+  'architecture','camera','scene','briefing','vendor/narration','presentation','street','map','push','app',
+  'rent-plan','contract-reader','contract-assistant','contract-assistant.css'].map(
     name=>/\.(html|css|svg|jpg|webp|mp4)$/.test(name)?name:name+'.js'));
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',jpg:'image/jpeg',webp:'image/webp',mp4:'video/mp4'};
-export function preview(source=createChannel(),{local=false}={}){
+export function preview(source=createChannel(),{local=false,contractTools=local?contractProviders():{}}={}){
+  const contractToken=randomUUID();
+  const mode=contractTools.remote?' data-remote="1"':contractTools.ai?'':' data-offline="1"';
+  const contractMeta='<meta name="yl-contract" content="'+contractToken+'"'+mode+'>';
   let channel,csrf,meta;
   return createServer(async(req,res)=>{
     const origin='127.0.0.1:'+req.socket.localPort;
@@ -21,6 +26,11 @@ export function preview(source=createChannel(),{local=false}={}){
     res.setHeader('Cross-Origin-Resource-Policy','same-origin');
     if(req.headers.host!==origin)return res.writeHead(403).end();
     const path=req.url.split('?')[0];
+    if(path==='/yl-leasing/api/contract'){
+      if(req.method!=='POST'||req.headers.origin!=='http://'+origin||req.headers['x-yl-contract']!==contractToken)
+        return res.writeHead(403).end();
+      return contractRequest(req,res,contractTools);
+    }
     if(typeof source==='function')res.setHeader('X-YL-Local-Setup','1');
     if(['/yl-leasing/','/yl-leasing/index.html','/yl-leasing/api/feishu'].includes(path)){
       const current=typeof source==='function'?source():source;
@@ -54,7 +64,7 @@ export function preview(source=createChannel(),{local=false}={}){
     try{
       let body=await readFile(new URL(file,base));
       if(file==='index.html'){
-        body=body.toString().replace('</head>',meta+'</head>');
+        body=body.toString().replace('</head>',meta+contractMeta+'</head>');
         if(local){
           try{body=await localPage(body)}
           catch{return res.writeHead(422,{'Content-Type':'text/plain;charset=utf-8'}).end('本地铺位清单校验失败。请核对门牌、店名和面积。')}
