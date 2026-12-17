@@ -55,28 +55,55 @@
       </g>${details.join('')}`;
   }
   const bg=landscape();
-  window.drawMap=function(db,selected,shown,escape,view){
+  // 在铺块内分行保留完整店名。窄铺和联租铺的完整信息也可在图上直接查阅。
+  function labelRows(name,width){
+    const chars=Array.from(name);
+    let size=17;
+    while(size>9&&Math.ceil(chars.length/Math.floor((width-6)/size))*(size+1)>58)size--;
+    const count=Math.ceil(chars.length/Math.floor((width-6)/size));
+    const cols=Math.ceil(chars.length/count);
+    return {size,rows:Array.from({length:count},(_,i)=>chars.slice(i*cols,(i+1)*cols).join(''))};
+  }
+  window.drawMap=function(db,selected,shown,escape,view,snapshot){
     const layout=streetFrontage(Lease.segment(db,selected));
     const scale=888/Math.max(layout.width,33);
     const shops=layout.plots.map(({unit:u,x:cx,w:span,side})=>{
       const w=span*scale-6,h=109,x=480+cx*scale-w/2,y=side<0?65:386;
       const d=`M4 0H${w-4}Q${w} 0 ${w} 4V${h-4}Q${w} ${h} ${w-4} ${h}H4Q0 ${h} 0 ${h-4}V4Q0 0 4 0Z`;
-      const name=Lease.person(db,u.id);
+      const t=snapshot?.items.find(x=>x.id===u.id);
+      const ref=t?(t.active||t.next||t.pending||(t.base==='已到期'?t.prior:snapshot.date===Lease.DAY?u.incomplete:null)):Lease.record(db,u.id);
+      const name=ref?.tenant||t?.tenant||Lease.person(db,u.id);
       const active=u.id===selected, match=shown.includes(u.id);
-      const state=Lease.status(db,u.id);
-      const label=escape(name.length>6?name.slice(0,5)+'…':name);
-      const addr=escape(u.location||u.id);
-      const compact=(u.location||u.id).replace(/^[南北]街/,'').replace(/幢/g,'-').replace(/号|半间/g,'');
-      return `<g transform="translate(${x} ${y})" class="shop ${active?'selected':''} ${match?'':'dimmed'}" data-status="${state}" data-act="select" data-id="${u.id}" role="button" tabindex="0" aria-pressed="${active}" aria-label="${u.id} ${escape(name)} ${state}">
-      <title>${addr} · ${escape(name)} · ${Lease.areaText(u)} · ${state}</title>
+      const state=t?.state||Lease.status(db,u.id);
+      const {rows,size}=labelRows(t?.insight?.value||name,w);
+      const area=u.area?u.area+' ㎡':'面积待核';
+      const address=[u.id,u.location,name,state].filter(Boolean).join('　');
+      const facts=[ref?.goods||u.category,Lease.areaText(u),ref?'承租人 '+(ref.lessee||'待核'):'',
+        ref?.rent?(state==='已到期'?'上期月租 ':ref.signed?'月租 ':'报价 ')+StreetTime.price(ref.rent):'',
+        ref?(ref.start||'待核')+' 至 '+(ref.end||'待核'):'',t?.insight?.note].filter(Boolean).join(' · ');
+      const action=snapshot?'data-sp="plot" data-v="'+u.id+'"':'data-act="select"';
+      return `<g transform="translate(${x} ${y})" class="shop ${active?'selected':''} ${match?'':'dimmed'}" data-status="${state}" ${action} data-id="${u.id}" role="button" tabindex="0" aria-pressed="${active}" aria-haspopup="dialog" aria-label="${escape(address+' · '+facts)}" data-address="${escape(address)}" data-facts="${escape(facts)}">
       <path d="${d}" transform="translate(0 4)" class="depth"/>
       <path d="${d}" class="building"/>
       <path d="M${w/2-12} ${side<0?h:0}h24" stroke="#fff" stroke-width="4"/>
-      <text x="${w/2}" y="${h/2-3}" class="shop-id" style="font-size:${Math.min(18,(w-5)/Math.min(6,compact.length))}px">${escape(compact.length>7?compact.slice(0,5)+'…':compact)}</text>
-      <text x="${w/2}" y="${h/2+20}" class="shop-name" style="font-size:${Math.min(16,(w-5)/6)}px">${label}</text>
-      ${active?`<g transform="translate(${w/2} -6)"><path d="M0 14C-3 10-15 0-15-9a15 15 0 1 1 30 0C15 0 3 10 0 14" fill="#006f64" stroke="#fff" stroke-width="3"/><circle cy="-9" r="5" fill="white"/></g>`:''}
+      <text x="${w/2}" y="24" class="shop-id" style="font-size:${Math.min(15,(w-6)/3.6)}px">${u.id}</text>
+      <text class="shop-name" style="font-size:${size}px">${rows.map((row,i)=>`<tspan x="${w/2}" y="${55+size*.34+(i-(rows.length-1)/2)*(size+1)}">${escape(row)}</tspan>`).join('')}</text>
+      <text x="${w/2}" y="95" class="shop-area" style="font-size:${Math.min(14,(w-5)/(u.area?String(u.area).length*.62+1.4:4))}px">${area}</text>
+      ${active?`<g transform="translate(${w/2} -6)"><path d="M0 14C-3 10-15 0-15-9a15 15 0 1 1 30 0C15 0 3 10 0 14" fill="var(--accent)" stroke="#fff" stroke-width="3"/><circle cy="-9" r="5" fill="white"/></g>`:''}
       </g>`;
     });
     return `<svg class="site-map" viewBox="${view}" role="group" aria-label="永联商业街铺位图" text-anchor="middle" xmlns="http://www.w3.org/2000/svg">${defs}${bg}${shops.join('')}</svg>`;
+  };
+  window.bindMapReadout=function(container){
+    const svg=container.querySelector('.site-map');
+    const readout=container.querySelector('.map-readout');
+    const selected=svg.querySelector('.selected');
+    function show(plot){
+      readout.querySelector('b').textContent=plot.dataset.address;
+      readout.querySelector('span').textContent=plot.dataset.facts;
+    }
+    for(const event of ['pointerover','focusin'])svg.addEventListener(event,ev=>show(ev.target.closest('.shop')||selected));
+    for(const event of ['pointerleave','focusout'])svg.addEventListener(event,()=>show(selected));
+    show(selected);
   };
 })();

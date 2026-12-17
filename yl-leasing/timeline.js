@@ -16,9 +16,10 @@
     return format(d);
   }
   const sum=(rows,field)=>rows.reduce((n,r)=>n+(r[field]||0),0);
+  const rentAmount=lines=>sum(lines.filter(line=>line.type==='rent'),'amount');
   const price=n=>n==null?'未出账':'¥'+(n/100).toLocaleString('zh-CN',{maximumFractionDigits:2});
   const ratio=(n,d)=>d?(100*n/d).toFixed(1)+'%':'—';
-  colors['待核']='#8c659a';colors['已到期']='#a2633a';
+  colors['待核']='#8c659a';colors['已到期']='#a2633a';colors['回访']='#226995';
   function snapshot(db,date,role='管理层',street=''){
     const [min,max]=bounds(db);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||format(new Date(date))!==date||date<min||date>max)throw Error('请选择时间轴范围内的有效日期');
@@ -42,6 +43,8 @@
       const receipts=b?b.receipts.filter(r=>r.date<=date).sort((a,b)=>a.date.localeCompare(b.date)):[];
       const ar=b?sum(b.lines,'amount'):null, paid=b?sum(receipts,'amount'):null;
       const balance=b?ar-paid:null;
+      // 先按回看日期筛到账，再按实际核销项分开租金与其他费用。
+      const rentBalance=b?rentAmount(b.lines)-rentAmount(receipts.flatMap(r=>r.allocations)):null;
       const overdue=!!b&&date>b.due&&balance>0;
       const prior=all.find(c=>c.signed&&c.end<date);
       const emptyState=db.directory?
@@ -54,7 +57,11 @@
       const tenant=active?.tenant||next?.tenant||pending?.tenant||
         (base==='待核'?'资料待核':base==='已到期'?'租期已结束':base==='未覆盖'?'暂无档案':future?'暂无签约':'空置招商');
       const rent=active?.rent??null;
-      return {id,address:u.location||id,area:u.area,tenant,active,prior,next,pending,renewAt,renewal,days,base,state,overdue,ar,paid,balance,receipts,rent,due:b?.due??null};
+      const item={id,address:u.location||id,area:u.area,...(db.localShops?{shopArea:L.areaText(u)}:{}),category:u.category,street:u.street,tenant,active,prior,next,pending,renewAt,renewal,days,base,state,overdue,ar,paid,balance,rentBalance,receipts,rent,due:b?.due??null};
+      // 仅基准日有经营标记。未核实的铺位不推定为空铺，仅欠物业费等也不算欠租。
+      if(date===TODAY)item.operatingStatus=u.operatingStatus||(base==='空置'?'空铺':!active?'未设置':
+        overdue&&rentBalance>0?'欠租':renewal?'待续约':'正常经营中');
+      return item;
     });
     const count=items.filter(r=>r.active).length;
     const states=Object.keys(colors).map(state=>({state,n:items.filter(x=>x.state===state).length})).filter(x=>x.n);
@@ -67,18 +74,19 @@
     const coverage=items.filter(x=>!['未覆盖','待核','已到期'].includes(x.base)).length;
     const occupancy=coverage===items.length?ratio(count,items.length):'—';
     const rent=sum(items,'rent');
-    const tag=future?'已签推演':history?'历史回看':'演示日';
-    return {date,role,street,directory:db.directory,items,count,states,overdue,expiring,open,pending,ar,paid,late,coverage,occupancy,rent,billing,tag,future,history};
+    const tag=future?'已签推演':history?'历史回看':db.complete?'基准日':'演示日';
+    const visits=date===TODAY?L.visits(db).filter(v=>items.some(x=>x.id===v.id)):[];
+    return {date,role,street,directory:db.directory,complete:db.complete,items,count,states,overdue,expiring,open,pending,ar,paid,late,coverage,occupancy,rent,billing,tag,future,history,visits};
   }
-  function tasks(s){
-    const actions=[];
-    const add=(x,label,note)=>actions.push({id:x.id,address:x.address,tenant:x.tenant,label,note});
-    if(s.role!=='招商'){
-      for(const x of s.overdue)add(x,'欠缴',price(x.balance)+' · 逾期 '+diff(x.due,s.date)+' 天');
-      for(const x of s.items.filter(x=>x.balance>0&&!x.overdue))add(x,'待缴',price(x.balance)+' · '+x.due+' 到期');
-    }
+  const task=(x,label,note)=>({id:x.id,address:x.address,tenant:x.tenant,label,note});
+  function taskGroups(s){
+    const other=[];
+    const add=(x,label,note)=>other.push(task(x,label,note));
+    // 只把回访日期与事项写入简报，手工备注留在本铺档案内。
+    const visits=s.visits.map(v=>task(s.items.find(x=>x.id===v.id),'回访',v.date+' · '+v.topic));
+    const unpaid=s.role==='招商'?[]:[...s.overdue,...s.items.filter(x=>x.balance>0&&!x.overdue)];
+    const renewals=s.role==='财务'?[]:s.expiring;
     if(s.role!=='财务'){
-      for(const x of s.expiring)add(x,'临期',x.active.end+' 到期 · '+(x.pending?'跟进报价':'跟进续租'));
       for(const x of s.pending.filter(x=>!x.active))add(x,'待签',x.pending.stage+' · '+x.pending.start+' 拟起租');
       for(const x of s.open)add(x,'空置',s.future?'暂未见覆盖此日的已签租约':'跟进入驻意向');
       if(!s.history&&!s.future){
@@ -86,7 +94,15 @@
         for(const x of s.items.filter(x=>x.base==='已到期'))add(x,'已到期',x.prior.end+' 到期 · 核查续签或退租');
       }
     }
-    return actions;
+    return {visits,unpaid,renewals,other};
+  }
+  function tasks(s){
+    const {visits,unpaid,renewals,other}=taskGroups(s);
+    return [...visits,
+      ...unpaid.map(x=>x.overdue?task(x,'欠缴',price(x.balance)+' · 逾期 '+diff(x.due,s.date)+' 天')
+        :task(x,'待缴',price(x.balance)+' · '+x.due+' 到期')),
+      ...renewals.map(x=>task(x,'临期',x.active.end+' 到期 · '+(x.pending?'跟进报价':'跟进续租'))),
+      ...other];
   }
   function metrics(s){
     if(s.role==='财务')return s.billing?
@@ -97,16 +113,54 @@
     return [coverage,['合同在租',s.count+' / '+s.items.length],['临期未续',s.expiring.length+' 铺'],s.billing?['逾期金额',price(s.late)]:['合同月租合计',price(s.rent)]];
   }
   function caveat(s){
+    if(s.complete)return '按'+(s.street||'南北两街')+'的有效租约统计。'+(s.billing?'当月收款统计至 '+s.date+'，超过缴款日后按未核销余额跟进。':'当前日期无对应账单，仅展示合同状态。');
     if(s.directory)return '按'+(s.street||'南北两街')+'档案统计。租期已过、资料缺失都不推定为空置。'+(s.billing?'金额和到账为模拟月账。':'所选日期无模拟账单，不推算收缴。');
     if(s.coverage!==s.items.length)return '早期仅有 '+s.coverage+' 份在租档案，其他铺位状态未知，未统计出租率。';
     if(s.future)return '只按已用印租约推演。空置指缺少有效租约，未来到账未知。';
     if(!s.billing)return '仅有 2026 年 12 月演示账单，此日显示合同状态，无法判断收缴。';
     return '本期为月付样例，按到账日统计。临期按到期前 3 个月计算。';
   }
+  const cell=value=>String(value??'').trim().replace(/\s+/g,' ').replace(/｜/g,'/')||'待核';
+  const parties=x=>[x.address===x.id?x.id:x.id+' '+cell(x.address),cell(x.active.tenant),cell(x.active.lessee)];
+  // 一次从快照取齐各单元格。TXT 和飞书都不需要按空格、符号或换行拆回业务字段。
+  function brief(s){
+    const {visits,unpaid,renewals,other}=taskGroups(s);
+    const source=s.complete?(s.street||'南北两街')+' · 全街演示账套，仅供内部演练':
+      s.directory?(s.street||'南北两街')+' · 脱敏档案，收款模拟，仅供演示':'合成数据 · 店名、承租人和金额均为虚构示例';
+    const title='永联商业街｜'+s.role+'简报 · '+s.date+'（'+s.tag+'）';
+    const columns=['铺位','商铺名','承租人'],tables=[];
+    if(renewals.length)tables.push({
+      title:'待续租 · '+renewals.length+' 铺',note:'',columns:[...columns,'合同到期日'],
+      rows:renewals.map(x=>[...parties(x),x.active.end+(x.pending?' · 跟进报价':'')])
+    });
+    function collections(rows,rent){
+      if(!rows.length)return;
+      const title=(rent?'待收租金':'仅余其他费用')+' · '+rows.length+' 铺';
+      const due=x=>x.due+(x.overdue?' · 逾期 '+diff(x.due,s.date)+' 天':x.due===s.date?' · 当日到期':' · 未到期');
+      const shared=rows.every(x=>x.due===rows[0].due);
+      tables.push({title,note:shared?'应缴日 '+due(rows[0]):'',amount:price(sum(rows,rent?'rentBalance':'balance')),
+        columns:[...columns,...(rent?['未收租金']:[]),'账单余额',...(shared?[]:['应缴日及状态'])],
+        rows:rows.map(x=>[...parties(x),...(rent?[price(x.rentBalance)]:[]),price(x.balance),...(shared?[]:[due(x)])])});
+    }
+    collections(unpaid.filter(x=>x.rentBalance>0),true);
+    collections(unpaid.filter(x=>x.rentBalance===0),false);
+    const total=sum(unpaid,'balance'),rent=sum(unpaid,'rentBalance');
+    const followups=[...visits,...other].map(r=>['【'+r.label+'】'+cell(r.address),cell(r.tenant),r.note]);
+    const empty=tables.length||followups.length?'':s.billing?'当前无待跟进项':'本日没有可核对的账单。';
+    return {title,source,metrics:metrics(s),tables,followups,total,rent,empty,footer:caveat(s)};
+  }
   function digest(s){
-    const rows=tasks(s);
-    return ['永联商业街｜'+s.role+'简报 · '+s.date+'（'+s.tag+'）',s.directory?(s.street||'南北两街')+' · 脱敏档案，收款模拟，仅供演示':'合成数据 · 仅供内部演示',...metrics(s).map(([k,v])=>k+'　'+v),'',...rows.map(r=>'【'+r.label+'】'+r.address+' '+r.tenant+'　'+r.note),
-      ...(rows.length?[]:[s.billing?'当前无待跟进项':'本日没有可核对的账单。']),'',caveat(s)].join('\n');
+    const b=brief(s);
+    const lines=[b.title,b.source,...b.metrics.map(([k,v])=>k+'　'+v)];
+    for(const t of b.tables){
+      lines.push('','【'+t.title+'】'+(t.amount?'合计 '+t.amount:''));
+      if(t.note)lines.push(t.note);
+      lines.push(t.columns.join('｜'),...t.rows.map(row=>row.join('｜')));
+    }
+    if(b.total)lines.push('账单余额合计 '+price(b.total)+'（租金 '+price(b.rent)+'，其他费用 '+price(b.total-b.rent)+'）');
+    if(b.followups.length)lines.push('','【其他跟进】',...b.followups.map(([address,name,note])=>address+' '+name+'　'+note));
+    if(b.empty)lines.push('',b.empty);
+    return [...lines,'',b.footer].join('\n');
   }
   function milestones(db){
     const [min,max]=bounds(db);
@@ -117,7 +171,7 @@
     for(const b of db.bills)for(const r of b.receipts)dates.add(r.date);
     return [...dates].filter(d=>d>=min&&d<=max).sort();
   }
-  const api={MIN,MAX,bounds,TODAY,ROLES,colors,diff,shift,monthsPrior,snapshot,tasks,metrics,digest,price,ratio,milestones,caveat};
+  const api={MIN,MAX,bounds,TODAY,ROLES,colors,diff,shift,monthsPrior,snapshot,tasks,metrics,brief,digest,price,ratio,milestones,caveat};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.StreetTime=api;
 })(globalThis);

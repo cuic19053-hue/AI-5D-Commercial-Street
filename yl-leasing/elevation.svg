@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 900 112" fill="none" stroke="#b8e7f6" stroke-linejoin="round" stroke-linecap="round" stroke-width=".95">
+  <title>永联南街沿街立面意向</title>
+  <defs>
+    <pattern id="tile" width="4.4" height="4" patternUnits="userSpaceOnUse" patternTransform="skewX(-24)">
+      <path d="M.5 0v4M0 3.5h4.4" stroke-width=".5" opacity=".68"/>
+    </pattern>
+    <pattern id="pierce" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="M1 1h1v1H1z" stroke-width=".7"/>
+    </pattern>
+    <g id="bay">
+      <path d="M0 0h37v43H0zM0 21h37m-37 2h37M2 30h33M2 43V23h33v20M5 31v12m27 0V31m-17 0v12m7 0V31"/>
+      <path d="M4 4h29v14H4zM6 6h25v11H6zM12 6v11m13 0V6M3 19h31m-23 8h15" stroke-width=".75"/>
+      <path d="M7 16l6-6m-3 6 4-4m11 3 5-5M6 41l6-6m11 6 6-6" opacity=".55" stroke-width=".65"/>
+    </g>
+    <g id="block">
+      <use xlink:href="#bay" x="18" y="24"/><use xlink:href="#bay" x="55" y="24"/>
+      <path d="M11 23L24 3h77L91 23z" fill="url(#tile)"/>
+      <path d="M21 1h81m-78 4h75M9 22h84M9 24h83M25 2l-14 20M54 2l-9 20M58 2l-9 20"/>
+      <path d="M10 67V21h5v-7h5V7h3V0h5v7h5v8h5v7h3v45z" transform="translate(64)" fill="#124663"/>
+      <path d="M73 20h5v-7h5V6h3v-7h8v7h5v8h5v7h3m-15 3h15M76 25V65m29-40v41M75 64h31"/>
+      <path d="M81 26h18v12H81z" stroke="none" fill="url(#pierce)"/>
+      <path d="M8 67h100m-107 3h115M15 67V20h-4v-7h6V6h5v-7h5v7m-6 9h6" transform="translate(-6)"/>
+    </g>
+    <path id="branches" d="M13 45l-1-25-6-6m6 11 6-8m-6 3 2-9m0 34 1-22 5-3M8 25c-9 1-10-9-5-12-2-3 1-8 4-8 1-7 11-6 12 1 5-1 7 4 6 8 5 3 2 11-5 10m-16-5q-3-3 1-6m10-9q-3-3-6 2" fill="#124663"/>
+    <g id="street">
+      <use xlink:href="#block" x="0"/><use xlink:href="#block" x="96"/>
+      <use xlink:href="#branches" transform="translate(89 21) scale(1.1)"/>
+      <use xlink:href="#branches" transform="translate(-5 27) scale(.9)"/>
+    </g>
+    <g id="tower">
+      <path d="M0 70V19h4V8h9V2h11v5h18V2h12v6h9v10h4v51M4 13h59M11 19v51m13 0V13m18 0v57m14 0V19M4 9h60"/>
+      <path id="floor" d="M1 21h65M4 16h4v3H4zm11 0h6v3h-6zm13 0h11v3H28zm17 0h6v3h-6zm14 0h4v3h-4z"/>
+      <use xlink:href="#floor" y="9"/><use xlink:href="#floor" y="18"/><use xlink:href="#floor" y="27"/><use xlink:href="#floor" y="36"/>
+    </g>
+  </defs>
+  <g opacity=".32">
+    <path d="M0 78h50l52-24h55l39 14 38-12 51 7 45-24 37 6 17-9h65l27-12 52 15 94-9 39 30 70-12 60 23h120M0 105h880"/>
+    <use xlink:href="#tower" transform="translate(51 47) scale(.87)"/>
+    <use xlink:href="#tower" transform="translate(115 36) scale(.7)"/>
+    <use xlink:href="#tower" transform="translate(169 26) scale(.8)"/>
+    <use xlink:href="#tower" transform="translate(365 20) scale(1.02)"/>
+    <use xlink:href="#tower" transform="translate(443 14) scale(.75)"/>
+    <use xlink:href="#tower" transform="translate(573 40) scale(.9)"/>
+    <use xlink:href="#tower" transform="translate(636 30) scale(.85)"/>
+    <use xlink:href="#tower" transform="translate(709 45) scale(.74)"/>
+    <circle cx="545" cy="39" r="29"/><path d="M492 27h37m-27 4h59m-22-8h50M220 24h48m-32-5h7m426 20h73m-14-6h39"/>
+  </g>
+  <path fill="#124663" stroke="none" d="M0 112V85l150-24 28 5 18-16 49-6 21-27 182 26 74-8 12 9 90 1 11 15 98-3 167 18v37Z"/>
+  <use xlink:href="#street" transform="translate(23 65) skewY(-5) scale(.72)" opacity=".65"/>
+  <use xlink:href="#block" transform="translate(172 51) skewY(-8) scale(.85)"/>
+  <use xlink:href="#street" transform="translate(242 24) skewY(5.5) scale(1.19)"/>
+  <use xlink:href="#street" transform="translate(666 49) scale(-.92 .92) skewY(2)"/>
+  <use xlink:href="#street" transform="translate(654 57) skewY(3) scale(.8)" opacity=".74"/>
+  <use xlink:href="#branches" transform="translate(432 58) scale(1.3)"/>
+  <path d="M0 110l242-10 112 9M766 100l125 6" opacity=".78"/>
+</svg>
