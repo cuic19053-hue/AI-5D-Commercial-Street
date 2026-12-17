@@ -216,7 +216,7 @@ test('南北两街 249 铺使用百分比列宽，130 行明细与各街分项�
       const row=tables[i].rows[j];
       assert.equal(row.store,x.active.tenant+'\n'+x.id+' '+x.address);
       assert.equal(row.lessee,x.active.lessee);
-      if(i===0)assert.equal(row.expiry,x.active.end);
+      if(i===0)assert.equal(row.expiry,x.active.end+(x.pending?' · 跟进报价':''));
       else assert.equal(row.rent,S.price(x.rentBalance));
     }
   }

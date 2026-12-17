@@ -1,6 +1,6 @@
 .bar{gap:clamp(15px,2.6vw,48px)}
 nav{gap:clamp(10px,1.45vw,28px)}
-.sp-title,.sp-title>div,.sp-tag,.sp-tools,.sp-roles,.sp-legend,.sp-timeline-top,.sp-player,.sp-state,.sp-cameras,.sp-corner,.sp-name,.sp-select,.sp-links{display:flex;align-items:center}
+.sp-title,.sp-title>div,.sp-tag,.sp-tools,.sp-roles,.sp-legend,.sp-timeline-top,.sp-player,.sp-state,.sp-cameras,.sp-name,.sp-select,.sp-links{display:flex;align-items:center}
 .sp-title{justify-content:space-between;gap:12px;flex-wrap:wrap}
 .sp-title>div{gap:17px}
 .sp-tag{gap:6px;color:#b4e8eb;font-weight:500;line-height:1.25;font-size:13px;letter-spacing:.6px}
@@ -15,13 +15,10 @@ nav{gap:clamp(10px,1.45vw,28px)}
 .sp-viewport canvas{cursor:grab;touch-action:none}
 .sp-viewport canvas:active{cursor:grabbing}
 .sp-pins{pointer-events:none;z-index:1}
-.sp-corner,.sp-compass,.sp-cameras,.sp-hint{position:absolute;z-index:3}
-.sp-corner,.sp-compass,.sp-cameras{background:#0a273fd4;border:1px solid #ffffff45;color:#fff;box-shadow:inset 0 1px #ffffff0d,0 4px 16px #03161838;backdrop-filter:blur(16px) saturate(1.2)}
-.sp-corner{top:15px;left:16px;gap:4px;border-radius:10px;height:34px;padding:0 3px 0 12px;font-size:12px}
-.sp-corner span{display:flex;align-items:center;gap:9px;font-weight:500;letter-spacing:.2px}
-.sp-corner i{width:6px;height:6px;border-radius:50%;background:#71e3b5;box-shadow:0 0 0 3px #70eab227}
-.sp-corner button,.sp-cameras button,.sp-player button{border:0;min-height:30px;background:none;color:inherit;width:30px;padding:0}
-.sp-corner button:hover,.sp-cameras button:hover{background:#ffffff26;color:#fff}
+.sp-compass,.sp-cameras,.sp-hint{position:absolute;z-index:3}
+.sp-compass,.sp-cameras{background:#0a273fd4;border:1px solid #ffffff45;color:#fff;box-shadow:inset 0 1px #ffffff0d,0 4px 16px #03161838;backdrop-filter:blur(16px) saturate(1.2)}
+.sp-cameras button,.sp-player button{border:0;min-height:30px;background:none;color:inherit;width:30px;padding:0}
+.sp-cameras button:hover{background:#ffffff26;color:#fff}
 .sp-player button:hover{background:var(--wash);color:var(--accent)}
 .sp-compass{top:14px;right:16px;height:44px;width:44px;display:grid;place-items:center;border-radius:50%;color:#83dece;pointer-events:none}
 .sp-compass:before{content:'';inset:3px;position:absolute;border:1px dashed #e5e9e570;border-radius:50%}
@@ -36,7 +33,7 @@ nav{gap:clamp(10px,1.45vw,28px)}
 .sp-pin.chosen{background:#073d60;color:#fff;font-weight:600;border:1.5px solid #96ebdf;box-shadow:0 2px 9px #082c3688,0 0 0 3px #a9ecff35;padding:5px 10px;font-size:13px;z-index:2;transform:translate(-50%,-50%)}
 .sp-pin.chosen:after{content:'';position:absolute;left:calc(50% - 5px);width:9px;height:9px;background:#073d60;bottom:-5.8px;border-right:1px solid #96ebdf;border-bottom:1px solid #96ebdf;transform:rotate(45deg)}
 .sp-pin.chosen i{box-shadow:0 0 0 2px #ffffff5e}
-.sp-pin.tiny{padding:3px;background:white;border-radius:50%;min-height:16px}
+.sp-pin.tiny{padding:0;background:transparent;border:0;box-shadow:none;border-radius:50%;min-height:16px;width:16px}
 .sp-pin.tiny span{display:none}
 .sp-pin.tiny:hover,.sp-pin.tiny:focus-visible{z-index:4;box-shadow:0 0 0 2px var(--tone)}
 .sp-pin.tiny:hover span,.sp-pin.tiny:focus-visible span{display:block;position:absolute;bottom:19px;background:white;border-radius:5px;padding:4px 8px;box-shadow:0 3px 11px #1236;pointer-events:none}
@@ -127,9 +124,9 @@ nav{gap:clamp(10px,1.45vw,28px)}
 .sp-digest{border:1px solid #cddfed;border-radius:10px;margin-bottom:12px;overflow:hidden}
 .sp-digest strong{display:block;padding:10px 14px;color:#22629e;background:#ebf4ff}
 .sp-digest pre{font-family:inherit;font-size:14px;background:white;color:var(--ink);margin:0}
-.sp-flat{position:absolute;inset:0;display:grid;place-items:center;background:#edf3ee}
-.sp-flat .site-map{min-width:0;max-height:100%}
-.sp-flat-info{position:absolute;right:4px;bottom:4px;background:#fffe;color:#476c75;padding:3px 5px;font-size:11px}
+.sp-flat{position:relative;flex:1;min-height:342px;background:#edf3ee;overflow-x:auto;scrollbar-width:thin}
+.sp-flat .site-map{position:absolute;top:50%;transform:translateY(-50%);min-width:660px;max-height:100%;touch-action:auto}
+.sp-flat-info{color:#476c75;font-size:11px}
 @media(max-width:1230px){
   .bar{gap:15px}
   nav{gap:10px}
@@ -176,7 +173,6 @@ nav{gap:clamp(10px,1.45vw,28px)}
   .sp-hint,#sp-event{display:none}
   .sp-compass{top:8px;right:9px;width:35px;height:35px;font-size:10px}
   .sp-compass svg{width:21px;height:21px}
-  .sp-corner{left:8px;top:8px;height:28px;font-size:11px}
   .sp-timeline{padding:10px}
   .sp-timeline-top{gap:5px;justify-content:space-between}
   .sp-timeline-top>.link{font-size:12px}
@@ -268,10 +264,35 @@ nav{gap:clamp(10px,1.45vw,28px)}
 .section-picker button{padding:0 7px}
 .section-picker button:disabled{opacity:.35;cursor:default}
 .section-picker select{color:#274e51;background:white;border:1px solid #d5e1e4;min-width:0;max-width:100%;font-size:13px;padding:5px 8px;border-radius:6px;height:32px}
-[data-status=已到期]{--tint:#fbebdd;--edge:#d5a785;--txt:#86451a;--depth:#d8b69f}
-[data-status=待核]{--tint:#efe7f7;--edge:#bc9adb;--txt:#77418a;--depth:#ccb2e0}
+[data-status=已到期]{--tint:#fbebdd;--edge:#d5a785;--txt:#86451a;--tone:#aa6234}
+[data-status=待核]{--tint:#efe7f7;--edge:#bc9adb;--txt:#77418a;--tone:#9863ad}
 .map-panel .legend{flex-wrap:wrap}
-.map-panel .zone-bar{padding-top:0}
+.map-panel .zone-bar{justify-content:flex-start;padding:3px 18px 12px;gap:8px 18px;border:0}
+.map-panel .section-picker{padding-left:12px;border-left:1px solid var(--border)}
+.map-panel .section-picker select{min-width:178px;color:var(--ink)}
+.map-panel .zones button{padding-inline:10px}
+@media(min-width:681px) and (max-width:1170px){
+  .map-panel .zone-bar{padding-inline:12px;gap:8px}
+  .map-panel .section-picker{padding-left:7px}
+  .map-panel .zones button,.map-metric button{padding-inline:6px}
+  .map-panel .section-picker select{width:180px;min-width:0}
+}
+@media(max-width:680px){
+  .map-panel .zone-bar{display:grid;grid-template-columns:1fr auto;gap:8px 4px;padding:0 10px 10px}
+  .map-panel .zones{grid-column:1/-1}
+  .map-panel .section-picker{padding:0;border-left:none}
+  .map-panel .section-picker select{min-width:0;font-size:12px;padding-inline:3px}
+  .map-panel .section-picker button{min-width:20px;padding-inline:1px}
+  .map-metric button{padding-inline:6px;font-size:12px}
+  .map-panel .zone-bar:not(:has(.section-picker)) .map-metric{grid-column:1/-1}
+}
+@media(max-width:410px){
+  .map-panel .section-picker,.map-metric{grid-column:1/-1}
+  .map-metric{margin:0}
+  .map-metric button{flex:1}
+}
+.map-panel [data-act=mapStep][data-id="-1"] svg{transform:rotate(180deg)}
+.map-panel [data-act=mapStep]:enabled:hover{background:var(--wash);color:var(--accent)}
 .unit-title h2{font-size:18px;flex-wrap:wrap;overflow-wrap:anywhere}
 .ledger td:first-child button{white-space:normal;text-align:left;min-width:95px;max-width:170px;justify-content:start}
 .ledger td,.ledger th{padding-inline:10px}
@@ -332,8 +353,7 @@ nav{gap:clamp(10px,1.45vw,28px)}
 .sp-photo:hover{border-color:#a3fff0}
 .sp-photo:hover img{transform:scale(1.06)}
 .sp-photo img{transition:transform .25s}
-.sp-flat~.sp-flat-info{pointer-events:none}
-.sp-fallback .sp-photo{width:90px;bottom:6px;left:7px}
+.sp-fallback .sp-photo{position:relative;inset:auto;width:90px}
 .sp-fallback .sp-photo span{font-size:11px;padding:0 5px 2px}
 
 dialog.aerial{width:min(calc(100vw - 24px),1550px,calc((92dvh - 154px)*1.945));min-width:min(94vw,680px);background:#13252c;color:#f5faf9;border-radius:14px}
@@ -379,8 +399,6 @@ dialog.aerial::backdrop{background:#071a23cc}
   .sp-cameras button{width:24px}
   .sp-cameras button.sp-along,.sp-cameras button.sp-front{padding-inline:3px}
 }
-#sp-stamp small{font-size:11px;padding-left:9px;margin:0;border-left:1px solid #ffffff4d;color:#dae5e2}
-@media(max-width:680px){#sp-stamp small{display:none}}
 
 /* 矮屏上保留完整的时间轴和两项档案入口。 */
 @media(min-width:991px) and (max-height:865px){
@@ -494,6 +512,15 @@ dialog.aerial::backdrop{background:#071a23cc}
 .sp-pin .sp-state i,.sp-pin i{transition:background .27s}
 .sp-pin.lit,.sp-pin.chosen:hover,.sp-pin.chosen:focus-visible{background:#052c49;color:white;border-color:#80ffdb;box-shadow:0 0 0 3px #3ef7d45c,0 3px 12px #06243b66}
 .sp-pin.tiny.lit span{display:none}
+/* 名牌和状态点分开，点始终落在所属铺位的屋脊上。 */
+.sp-pin.roof-label{padding:2px 6px;min-height:22px;border-radius:5px;box-shadow:0 1px 4px #102a3c42}
+.sp-pin.roof-label.chosen{padding:3px 9px;box-shadow:0 1px 6px #06223464}
+.sp-pin.roof-label:after{content:'';position:absolute;left:calc(50% - 1px);top:100%;width:2px;height:12px;background:white;border:0;transform:none}
+.sp-pin.tiny i,.sp-pin.roof-label i{width:12px;height:12px;border:2px solid white;box-shadow:0 1px 4px #15263088}
+.sp-pin.roof-label i{position:absolute;left:50%;top:calc(50% + 26px);transform:translate(-50%,-50%);z-index:1}
+.sp-pin.roof-label.chosen i{width:15px;height:15px;box-shadow:0 0 0 3px #64e1d9a8,0 2px 5px #14253388}
+.sp-pin.roof-label.below:after{top:auto;bottom:100%}
+.sp-pin.roof-label.below i{top:calc(50% - 26px)}
 .sp-preview{position:absolute;z-index:7;width:max-content;max-width:min(247px,calc(100% - 18px));pointer-events:none;
   padding:12px 15px 13px;border:1px solid #b3eafa55;border-radius:13px;color:white;
   background:linear-gradient(115deg,#092b43f5,#0b4156f5);box-shadow:0 12px 42px #00182248;backdrop-filter:blur(13px)}
@@ -508,7 +535,7 @@ dialog.aerial::backdrop{background:#071a23cc}
 .touring{overflow:hidden}
 .touring .sp-stage .sp-viewport{position:fixed;inset:0 var(--tour-panel) 0 0;min-height:0!important;z-index:23;isolation:isolate;background:#183746}
 .touring .sp-viewport:not(.sp-fallback):after{background:linear-gradient(to bottom,#04243869,transparent 22%,transparent 72%,#011d31a8);box-shadow:inset -10px 0 40px #08263624}
-.touring .sp-corner,.touring .sp-photo,.touring [data-sp=expand],.touring .sp-hint{display:none}
+.touring .sp-photo,.touring [data-sp=expand],.touring .sp-hint{display:none}
 .touring .sp-compass{right:23px;top:22px;border-color:#ffffff66}
 .touring .sp-tour-top{position:absolute;display:flex;left:24px;right:88px;top:23px;z-index:5;gap:18px;align-items:center;pointer-events:none}
 .sp-tour-top button,.touring .sp-cameras,.touring .sp-plan{border:1px solid #c4f8fc66;box-shadow:0 4px 19px #01112038;backdrop-filter:blur(18px);background:#07283ddb;color:white}
@@ -656,17 +683,15 @@ dialog.tour-panel form{display:flex;height:100%;max-height:none;overflow:hidden}
   .tour-panel .shop-source:not(:empty){display:none}
 }
 
-.sp-fallback{touch-action:auto}
-.sp-flat{display:flex;overflow-x:auto;align-items:center;scrollbar-width:thin}
-.sp-flat .site-map{min-width:660px;flex:none;touch-action:auto}
-.sp-fallback .map-readout{max-width:94%;font-size:13px;padding:6px 12px}
+.sp-viewport.sp-fallback{display:flex;flex-direction:column;flex-basis:auto;touch-action:auto}
+.sp-caption{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#f6f9fa;border-top:1px solid var(--border)}
+.sp-fallback .map-readout{flex:1;font-size:13px;overflow-wrap:anywhere}
 .sp-fallback .map-readout span{font-size:12px}
 @media(max-width:760px){
-  .sp-stage .sp-viewport.sp-fallback{min-height:405px}
-  .sp-fallback .sp-flat{bottom:87px}
-  .sp-fallback .map-readout{inset:auto 0 0;transform:none;max-width:none;width:100%;text-align:left;border-radius:0;padding:8px 12px}
-  .sp-fallback .sp-photo{bottom:90px}
-  .sp-fallback .sp-flat-info{bottom:90px}
+  .sp-caption{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}
+  .sp-caption .map-readout{grid-column:1;grid-row:1/3}
+  .sp-caption .sp-photo,.sp-caption .sp-flat-info{grid-column:2;justify-self:center}
+  .sp-caption .sp-flat-info{max-width:90px;text-align:center;text-wrap:balance}
 }
 
 /* 业务场景切换图层，街景外观独立设置。 */
@@ -775,7 +800,6 @@ dialog.aerial.viewing-film{width:min(calc(100vw - 24px),1370px,calc(92dvh * 1.74
 .sp-scale button{font-size:12px;border:none;min-height:26px;gap:5px;padding:0 8px;color:#eff9ff;background:none}
 .sp-scale button[aria-pressed=true]{background:#d4f8f4;color:#073c52;font-weight:650}
 .sp-scale button:hover{box-shadow:inset 0 0 0 1px #eaffff80}
-.sp-scale+.sp-corner{left:161px}
 .touring .sp-scale,.sp-fallback .sp-scale{display:none}
 .sp-city canvas{filter:contrast(1.04) saturate(1.04) brightness(1.015)}
 .sp-city .sp-photo{height:33px;width:100px;bottom:19px;border-radius:8px;aspect-ratio:auto;border-width:1px}
@@ -793,14 +817,11 @@ dialog.aerial.viewing-film{width:min(calc(100vw - 24px),1370px,calc(92dvh * 1.74
   .sp-scale{left:8px;top:8px;padding:2px}
   .sp-scale button{min-height:22px;font-size:11px;padding:0 6px}
   .sp-scale svg{display:none}
-  .sp-scale+.sp-corner{left:92px}
   .sp-city .sp-photo{width:72px;left:6px;bottom:8px;height:31px}
   .sp-city .sp-photo span{font-size:11px;padding:0 4px}
   .sp-city .sp-pins button{font-size:11px;min-height:23px;padding:2px 6px;gap:4px}
 }
 @media(max-width:380px){
-  .sp-scale+.sp-corner{padding-left:6px;font-size:10px}
-  .sp-scale+.sp-corner span{gap:4px;letter-spacing:0}
   .sp-city .sp-photo{width:57px}
   .sp-city .sp-photo svg{display:none}
 }

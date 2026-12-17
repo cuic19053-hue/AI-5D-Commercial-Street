@@ -58,8 +58,21 @@ try{
     assert.match(await dialog.innerText(),pattern);
     assert.ok(await dialog.evaluate(d=>[d,d.querySelector('.dialog-content')].every(el=>el.scrollWidth<=el.clientWidth)),'档案弹窗不应横向溢出');
   };
+  // 普通入口先看街段，仍可切到全景或通过链接直接打开全景。
+  await page.goto(new URL('index.html?view=city',base).href);
+  await $('.sp-city .city-label:visible').first().waitFor();
+  await sp('detail');
+  await $('.sp-pin.chosen[data-plot="N-001"]').waitFor();
   await page.goto(new URL('index.html',base).href);
-  // 首页为完整城市，同一镜头可拾取南北街。进入精模、切换档案和返回时保留账期。
+  await $('.sp-pin.chosen[data-plot="N-001"]').waitFor();
+  assert.deepEqual(await $('.sp-scale button').allTextContents(),['街段','全景']);
+  assert.equal(await $('.sp-scale [aria-pressed=true]').getAttribute('data-sp'),'detail');
+  assert.equal(await $('.sp-viewport .sp-corner, .sp-viewport [data-sp=info], #sp-stamp').count(),0);
+  await sp('info');
+  assert.match(await text('dialog[open]'),/全街账套说明/);
+  await close();
+  await sp('city');
+  // 同一镜头可拾取南北街。进入精模、切换档案和返回时保留账期。
   await $('.sp-city .city-label:visible').first().waitFor();
   assert.equal(await $('.city-section').count(),21);
   assert.equal(await $('#sp-section').inputValue(),'');
@@ -99,10 +112,12 @@ try{
   await $('#sp-section').selectOption('N-001');
   await $('.sp-pin.chosen[data-plot="N-001"]').waitFor();
   console.log('全景 21 街段、两街屋顶拾取、缩放、进出街段、分街筛选与档案回看通过');
-  const checkFullProfile=async()=>{
+  const gapUnits=new Set(['N-018','N-025','N-073','S-055','S-079','S-115']);
+  const checkFullProfile=async(id)=>{
     const body=await text('dialog.shop-profile[open]');
     assert.match(body,/建筑面积.*㎡.*承租人.*合同月租.*到账核销记录.*YL2612.*在租合同.*经营预算/s);
-    assert.doesNotMatch(body,/待核|待定|空置招商|缺件|模拟|代称|合成|DEMO-/);
+    assert.doesNotMatch(body,/待核|待定|空置招商|模拟|代称|合成|DEMO-/);
+    assert.equal(body.includes('缺件'),gapUnits.has(id),id);
   };
   assert.equal(await $('#dataset').inputValue(),'full');
   assert.match(await text('#sp-kpis'),/249\s*\/\s*249/);
@@ -137,6 +152,14 @@ try{
   assert.ok(await $('.sp-pin:visible:not(.tiny)').count()>=10);
   await sp('top');await landed();
   assert.equal(await $('.sp-pin:visible').count(),23);
+  const rowsOfPins=await $('.sp-pin.roof-label:visible').evaluateAll(pins=>[false,true].map(below=>{
+    const row=pins.filter(p=>p.classList.contains('below')===below);
+    const boxes=row.map(p=>p.getBoundingClientRect()).sort((a,b)=>a.left-b.left);
+    const centers=boxes.map(b=>b.y+b.height/2);
+    return {count:row.length,spread:Math.max(...centers)-Math.min(...centers),
+      clear:boxes.every((b,i)=>!i||b.left>boxes[i-1].right)};
+  }));
+  assert.ok(rowsOfPins.every(r=>r.count>=2&&r.clear&&r.spread<3),'俯视时每侧店名应在同一行且互不遮挡');
   await $('.sp-pin[data-plot="N-014"]').click();
   await profile(/云间造型.*N-014/s);await landed();await close();await landed();
   assert.equal(await $('#sp-section').inputValue(),'N-014');
@@ -294,7 +317,7 @@ try{
   for(const id of ['N-006','S-002','S-006','S-007','S-087','S-115','S-120','S-144']){
     await $('#sp-shop').selectOption(id);
     await $('.sp-pin.chosen[data-plot="'+id+'"]').click();
-    await checkFullProfile();
+    await checkFullProfile(id);
     await close();
   }
   await $('#sp-shop').selectOption('N-001');
@@ -319,6 +342,59 @@ try{
   await click('setOperating','');
   assert.equal(await operating(),'待续约');
   await close();
+  // 真实流程、缺件和历史记录按版本核对，只浏览时不写入账套。
+  const beforeLists=await page.evaluate(()=>localStorage.getItem(Lease.FULL_KEY));
+  await click('nav',0);
+  await click('focusList','gaps');
+  assert.equal(await $('#follow .follow-row').count(),6);
+  assert.match(await text('#follow'),/缺少移交清单/);
+  await click('focusList','visits');
+  await click('visit',undefined,'#follow');
+  assert.match(await text('dialog'),/下次回访日/);
+  await close();
+  await click('focusList','overdue');
+  await click('nav',1);
+  assert.deepEqual(await $('#archive-panel .filters button').allTextContents(),
+    ['全部版本 318','当前在租 249','待处理 8','归档缺件 6','历史与退回 61']);
+  for(const [key,n] of [['open',8],['history',61],['active',249]]){
+    await click('filter',key);
+    assert.equal(await $('#archive-list tbody tr').count(),n);
+    if(key==='open')assert.equal(await $('#archive-list [data-act=detail]').filter({hasText:'去处理'}).count(),8);
+    if(key==='history')assert.match(await text('#archive-list .list-note'),/历史到期 58 份.*已退回 3 份/);
+  }
+  await click('quote',undefined,'#archive-list');
+  assert.match(await text('dialog'),/拟租期/);
+  await close();
+  await click('filter','missing');
+  assert.equal(await $('.materials tbody tr').count(),6);
+  assert.equal(await $('.materials [data-act=supplement]').count(),7);
+  await $('#q').fill('YL-2026-S115-V1-03');
+  assert.equal(await $('.materials tbody tr').count(),1);
+  assert.match(await text('.materials tbody'),/YL-2026-S115-V1-04/);
+  await $('#q').fill('不匹配的材料编号');
+  assert.equal(await $('#archive-list tbody tr').count(),0);
+  await click('clearSearch');
+  await page.setViewportSize({width:320,height:760});
+  await assertWidth();
+  assert.ok(await $('.materials').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await click('nav',2);
+  await click('filter','draft');
+  assert.equal(await $('#bill-list tbody tr').count(),37);
+  await click('draft',undefined,'#bill-list');
+  assert.match(await $('dialog textarea').inputValue(),/尚欠/);
+  await close();
+  await click('nav',4);
+  await assertWidth();
+  assert.ok(await $('.matched').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await page.setViewportSize({width:1366,height:768});
+  assert.equal(await $('.matched tbody tr').count(),6);
+  await click('filter','RC|rent');
+  assert.equal(await $('.entries tbody tr').count(),249);
+  assert.doesNotMatch(await text('.entries tbody'),/物业费|推广费|AR\|/);
+  await click('filter','RC','.list-note');
+  assert.match(await text('.entries tbody'),/推广费/);
+  assert.equal(await page.evaluate(()=>localStorage.getItem(Lease.FULL_KEY)),beforeLists);
+  console.log('材料核验、续租报价入口、回访建议、催缴预览和零差异科目明细通过');
   await click('nav',0);
   await click('mode','list');
   assert.equal(await $('.ledger tbody tr').count(),249);
@@ -342,7 +418,56 @@ try{
   }
   await click('clear');
   await click('mode','map');
+  // 室号联铺按一间显示。切换数值和屏幕方向不改变当前档案。
+  await $('#section').selectOption({label:'北街 · 101–113 室'});
+  assert.deepEqual(await $('.site-map .block-label').allTextContents(),['101–107 室','108–113 室']);
+  const mapValue=()=>$('.shop.selected .shop-area').textContent();
+  assert.equal(await mapValue(),'116.8 ㎡');
+  await $('.shop[data-id="N-060"]').hover();
+  assert.match(await $('.road-preview:visible text').textContent(),/N-060.*103室/);
+  await click('mapMetric','rent');
+  assert.equal(await mapValue(),'¥9,000');
+  await click('mapMetric','end');
+  assert.equal(await mapValue(),'2027-11-19');
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>document.querySelector('.site-map').viewBox.baseVal.width===432);
+  assert.equal(await $('.shop.selected').getAttribute('data-id'),'N-059');
+  assert.equal(await mapValue(),'2027-11-19');
+  assert.ok(await $('.map-stage').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await page.setViewportSize({width:1366,height:768});
+  await page.waitForFunction(()=>document.querySelector('.site-map').viewBox.baseVal.width===960);
+  await click('mapMetric','area');
+  // 依次检查 21 个街段，含半间、联铺与楼上房间。门牌、店名和面积均应在铺内。
+  const plots=new Set();
+  for(const label of await $('#section option').allTextContents()){
+    await $('#section').selectOption({label});
+    const units=await $('.site-map .shop').evaluateAll(nodes=>nodes.map(node=>{
+      const shop=node.querySelector('.building').getBoundingClientRect();
+      const fits=[...node.querySelectorAll('text')].every(text=>{
+        const box=text.getBoundingClientRect();
+        return box.left>=shop.left&&box.right<=shop.right&&box.top>=shop.top&&box.bottom<=shop.bottom;
+      });
+      return {id:node.dataset.id,fits};
+    }));
+    for(const {id,fits} of units){
+      assert.ok(fits&&!plots.has(id),id);
+      plots.add(id);
+    }
+  }
+  assert.equal(plots.size,249);
+  assert.ok(await $('[data-act=mapStep][data-id="1"]').isDisabled());
+  await click('mapStep','-1');
+  assert.equal(await $('.shop.selected').getAttribute('data-id'),'S-141');
+  await click('mapStep','1');
+  assert.equal(await $('.shop.selected').getAttribute('data-id'),'S-153');
   await $('#q').fill('N-001');
+  await click('zoom','1');
+  assert.equal(await text('.zoom output'),'150%');
+  assert.ok(await $('.shop.selected').evaluate(node=>{
+    const r=node.querySelector('.building').getBoundingClientRect();
+    return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.shop')===node;
+  }),'首次放大后应能点中当前铺位');
+  await click('zoom','0');
   await click('editUnit','N-001');
   await fill('area','169.25');
   await submit();
@@ -700,7 +825,7 @@ try{
         await page.mouse.click(rect.x+rect.width*x,rect.y+rect.height*.62);
         const title=await text('dialog.shop-profile[open] #dialog-title');
         assert.ok(title.includes(unit.id)&&title.includes(unit.location),mode+' 的 '+unit.id+' 打开了 '+title);
-        if(mode==='front')await checkFullProfile();
+        if(mode==='front')await checkFullProfile(unit.id);
         await page.keyboard.press('Escape');
       }
       console.log(mode+' 视角下 '+units.length+' 个门面的铺号和地址逐一匹配');
@@ -785,7 +910,8 @@ try{
   await fill('memo','已核实回执');await submit();
   await profile(/回访已办结.*4,199.75.*已核实回执/s);
   await close();
-  assert.equal(await $('.follow-row').count(),0);
+  assert.equal(await $('#follow [data-act=visitShop]').count(),0);
+  assert.match(await text('#follow'),/最近办结的回访.*已核实回执/s);
   await click('focusList','overdue');
   assert.match(await text('#follow'),/北街1幢1-2号/);
   console.log('找铺分页、关联切铺、跨视角核销、回看隔离及回访安排到办结通过');
@@ -921,7 +1047,18 @@ try{
   await upload(bytes);
   await page.getByText(/导入后有 0 条差异/).waitFor();
   await submit();
-  assert.match(await text('tbody'),/逐行核对一致/);
+  assert.match(await text('.list-note'),/逐行核对一致/);
+  assert.equal(await $('.matched tbody tr').count(),6);
+  const totals=await $('.matched tbody tr').evaluateAll(rows=>rows.map(r=>Array.from(r.cells,c=>c.textContent)));
+  assert.equal(totals.reduce((sum,row)=>sum+Number(row[2]),0),json.rows.length);
+  for(const [kind,label] of [['AR','应收 AR'],['RC','到账 RC']]){
+    const group=totals.filter(row=>row[0]===label);
+    assert.equal(group.reduce((sum,row)=>sum+Math.round(Number(row[3].replaceAll(',',''))*100),0),json.totals[kind]);
+    assert.ok(group.every(row=>row[3]===row[4]&&row[5]==='0'&&row[6]==='一致'));
+  }
+  const entriesFile=page.waitForEvent('download');
+  await click('csv','entries');
+  assert.equal((await readFile(await (await entriesFile).path(),'utf8')).split('\r\n').length,json.rows.length+1);
   await click('reset');
   await submit();
   assert.match(await text('#inspector'),/12,000/);

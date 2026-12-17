@@ -53,6 +53,14 @@
   const owing=b=>b ? sum(b.lines.map(l=>l.amount))-sum(b.receipts.map(r=>r.amount)) : 0;
   const late=b=>!!b && b.due<DAY && owing(b)>0;
   const missing=c=>docs.filter(k=>!c.files[k]);
+  const archiveGap=c=>c.signed&&c.stage==='已归档'&&missing(c).length>0;
+  function archiveGroups(contracts){
+    const returned=contracts.filter(c=>c.stage==='已退回');
+    const expired=contracts.filter(c=>c.stage!=='已退回'&&c.end<DAY);
+    return {'':contracts,active:contracts.filter(c=>c.signed&&c.start<=DAY&&DAY<=c.end),
+      open:contracts.filter(c=>actions[c.stage]),missing:contracts.filter(archiveGap),
+      history:[...returned,...expired]};
+  }
   function status(db,id){
     if(current(db,id)) return late(bill(db,id))?'欠缴':'在租';
     const t=next(db,id);
@@ -148,6 +156,11 @@
   }
   const cycles=['月付','季付','半年付','年付','一次性'];
   const validDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+  function codeUsed(db,code,exclude){
+    const norm=s=>s.normalize('NFKC').toUpperCase().replace(/\s/g,'');
+    const key=norm(code);
+    return db.contracts.some(c=>c!==exclude&&[c.key,c.no,c.code].some(k=>k&&norm(k)===key));
+  }
   function leaseFields(db,form,exclude){
     const code=String(form.code??'').trim(),goods=String(form.goods??'').trim();
     const cycle=form.cycle??'月付';
@@ -155,8 +168,7 @@
     check(cycles.includes(cycle),'请选择付款周期');
     check(goods.length<=32,'主营店品最多 32 字');
     check(code.length<=48,'合同编号最多 48 字');
-    const norm=s=>s.normalize('NFKC').toUpperCase().replace(/\s/g,'');
-    check(!code||!db.contracts.some(c=>c!==exclude&&[c.key,c.no,c.code].some(k=>k&&norm(k)===norm(code))),'合同编号已使用，请核对合同档案');
+    check(!code||!codeUsed(db,code,exclude),'合同编号已使用，请核对合同档案');
     return {code,goods,cycle,deposit};
   }
   function validateTerm(db,id,start,end,exclude){
@@ -208,7 +220,7 @@
   function review(db){
     const overdue=db.bills.filter(late).map(b=>({id:b.unit,days:(Date.parse(DAY)-Date.parse(b.due))/86400000,amount:owing(b)}))
       .sort((a,b)=>b.days-a.days||b.amount-a.amount);
-    const gaps=db.contracts.filter(c=>c.stage==='已归档'&&missing(c).length).map(c=>({id:c.unit,key:c.key,docs:missing(c)}));
+    const gaps=db.contracts.filter(archiveGap).map(c=>({id:c.unit,key:c.key,docs:missing(c)}));
     const expiring=[];
     for(const u of db.units){
       const c=current(db,u.id),future=next(db,u.id);
@@ -392,7 +404,7 @@
   function seed(){
     const db={units:[],contracts:[],bills:[],events:[],plans:{},finance:[]};
     const data=[
-      // 新建演示账套使用虚构的店名和承租人，不回填已保存的合同。
+      // 新建演示账套使用虚构的店名和承租人。
       ['A-101','江南食集','禾川餐饮管理部','餐饮',168,24600,24000],
       ['A-102','拾光花房','栖木花艺工作室','零售',62,8500,8500],
       ['A-103','栖岸咖啡','澄桥咖啡经营部','咖啡茶饮',126,18000,18500,8000],
@@ -400,31 +412,34 @@
       ['A-105','','','零售',76,10800,0],
       ['A-106','云朵童装','青川童装商行','服饰',135,18500,18000],
       ['B-101','南风书局','远山文化创意部','文创',208,27000,28000],
-      ['B-102','竹里茶舍','','咖啡茶饮',92,12600,0],
+      ['B-102','竹里茶舍','听竹茶饮经营部','咖啡茶饮',92,12600,0],
       ['B-103','微澜造型','清和美发工作室','生活服务',104,14100,14500,0],
       ['B-104','小满生鲜','嘉盈生鲜商行','零售',185,23800,25000],
       ['C-101','水岸小馆','乐川餐饮管理部','餐饮',152,21600,22000],
       ['C-102','','','生活服务',84,11800,0],
       ['C-103','浅草手作','拾光手作工作室','文创',93,12600,13000],
       ['C-104','米仓食堂','丰禾餐饮管理部','餐饮',132,18500,19000,12000],
-      ['C-105','晴日眼镜','','零售',88,12000,0],
+      ['C-105','晴日眼镜','明远眼镜商行','零售',88,12000,0],
       ['C-106','云间民宿','云栖旅宿管理部','住宿',212,31000,30800]
     ];
     data.forEach(([id,tenant,lessee,category,area,guide,rent,partial],i)=>{
-      const u={id,category,area,guide:guide*100,service:Math.round(area/10)*10000,promo:20000};
+      const u={id,category,area,guide:guide*100,service:Math.round(area/10)*10000,promo:20000,
+        remark:tenant?'沿街门面，物业费与推广费按月结算。':'沿街门面，建议引入'+category+'业态。'};
       db.units.push(u);
       if(i===2||i===4||i===9){
-        const old=makeContract(db,u,['青石茶铺','半糖甜品','果园集市'][i===2?0:i===4?1:2],u.guide-80000,'2024-01-01','2025-12-31','已归档','历史移交台账');
+        const [shop,party]=({2:['青石茶铺','青石茶业经营部'],4:['半糖甜品','杏禾食品经营部'],9:['果园集市','青果生鲜商行']})[i];
+        const old=makeContract(db,u,shop,u.guide-80000,'2024-01-01','2025-12-31','已归档','历史移交台账');
+        old.lessee=party;
         if(i===4)delete old.files['签章合同'];
       }
       if(!rent){
         if(tenant){
-          const q=quote(db,{unit:id,tenant,rent:guide-(i===7?800:0),note:'首年入驻，拟按周边铺位租金定价',months:24});
+          const q=quote(db,{unit:id,tenant,lessee,rent:guide-(i===7?800:0),note:'首年入驻，拟按周边铺位租金定价',months:24});
           if(i!==7)advance(db,q.key,q.stage,'已核实商户信息');
         }
         return;
       }
-      if(i===2)makeContract(db,u,tenant,1750000,'2026-01-01','2026-12-31','已退回','原报价低于指导价，退回重新议价');
+      if(i===2)makeContract(db,u,tenant,1750000,'2026-01-01','2026-12-31','已退回','原报价低于指导价，退回重新议价').lessee=lessee;
       // 新示例将开业日错开，演示选铺和分批起租，12 月账单及原有版本键不变。
       const month=({1:'03',5:'04',8:'07',10:'04',12:'09',14:'09',15:'07'})[i]||'01';
       const c=makeContract(db,u,tenant,rent*100,'2026-'+month+'-01',i%3===0?'2026-12-31':'2027-12-31','已归档','双方确认合同条款，按月收取');
@@ -439,7 +454,7 @@
     db.events=[];
     db.finance=validateRows(ledger(db)).filter(x=>x.key!=='AR|2026-12|YL-2026-B103-V1|promo');
     db.finance.find(x=>x.key==='RC|YS202612003|rent').amount-=50000;
-    return db;
+    return completeTerms(db);
   }
   // 楼层面积仅来自六份脱敏样例。旧租期仅作参考，不能推算其他铺位的面积。
   const floorAreas={
@@ -518,7 +533,7 @@
       /二楼|2楼/.test(addr)?76:84;
     return (10*base+(n*37%69)-34)/10;
   }
-  function fullSeed(){
+  function streetBase(){
     const db=directorySeed();
     db.complete=true;
     const entities=new Map(),trades=new Map();
@@ -594,9 +609,69 @@
     db.finance=validateRows(ledger(db));
     return db;
   }
+  // 只完善初始合同资料。押金独立登记，不加到租金应收、预算或已收款。
+  const initialDeposit=(u,rent)=>rent*(u.area>=150||['餐饮','住宿','烘焙'].includes(u.category)?2:1);
+  function completeTerms(db){
+    for(const c of db.contracts){
+      const u=unit(db,c.unit);
+      c.code='永商租〔'+c.start.slice(0,4)+'〕'+(u.street||u.id)[0]+u.id.slice(2)+'-'+c.v;
+      c.goods=u.category;
+      c.cycle='月付';
+      c.deposit=initialDeposit(u,c.rent);
+    }
+    db.profileVersion=1;
+    initArchive(db);
+    return db;
+  }
+  // 只给完整演示账套初始化一次。按业务流程生成版本和轨迹，不把初始数据记作用户操作。
+  function initArchive(db){
+    if(!db.complete||db.archiveVersion)return false;
+    const offers=[
+      ['N-069','报价待审',12,'沿用原门面范围，申请按现行月租续签一年。'],
+      ['S-039','报价待审',24,'承租方申请锁定两年租期，按现行月租报审。'],
+      ['N-083','特批待审',12,'门面整修期间经营面积受限，申请首年减租。'],
+      ['S-123','特批待审',12,'承租方承担设备更新费用，申请低于指导价续签。'],
+      ['S-029','合同待审',12,'核对交付清单后续签，原押金结转至新租期。'],
+      ['S-094','合同待审',24,'保留现有经营范围，租金按月结算，续签两年。'],
+      ['N-081','待用印',12,'双方已确认续租条款，沿用原铺位和缴款日。'],
+      ['S-049','待用印',24,'租期与原合同衔接，物业费和推广费另列。'],
+      ['N-066','已退回',12,'申请续租一年，押金沿用上期约定。','请补充上期押金结转凭据和抵扣金额。'],
+      ['S-073','已退回',24,'申请续租两年并调整交付范围。','续租范围与上期移交清单不一致，请附门面范围图。'],
+      ['S-128','已退回',12,'续签一年，申请将装修安排写入补充条款。','请明确装修起止日期及施工期间的租金承担方式。']
+    ];
+    const work={...db,contracts:db.contracts.slice(),events:[]};
+    const edited=new Set(db.events.filter(e=>/^(新建报价|更正合同资料|补录|退回)/.test(e.kind)).map(e=>e.id));
+    for(const [id,target,months,note,reason] of offers){
+      const cur=current(db,id),code='续租报〔2026〕'+id;
+      if(!cur||edited.has(id)||cur.trail.length||cur.tenant.length>24||codeUsed(db,code)||
+        db.contracts.some(c=>c.unit===id&&c.start>DAY))continue;
+      const u=unit(db,id),rent=target==='特批待审'?u.guide-30000:Math.max(cur.rent,u.guide);
+      const c=quote(work,{unit:id,tenant:cur.tenant,lessee:cur.lessee,goods:cur.goods,code,
+        rent:rent/100,months,note,deposit:initialDeposit(u,rent)/100});
+      if(reason)advance(work,c.key,c.stage,reason,true);
+      else if(target!=='报价待审'){
+        advance(work,c.key,c.stage,target==='特批待审'?'低于指导月租 300 元，提交负责人特批。':'已核对指导价、租期和承租主体。');
+        if(target==='待用印')advance(work,c.key,c.stage,c.key+'-01');
+      }
+      check(c.stage===target,'续租流程与目标环节不一致');
+    }
+    db.contracts=work.contracts;
+    // 只撤下自动生成的示例编号。旧账套里已补录、已更正及手工编号均不动。
+    const gaps=[['N-018','移交清单'],['N-025','归档回执'],['N-073','移交清单'],
+      ['S-055','签章合同'],['S-079','审批记录','归档回执'],['S-115','审批记录']];
+    for(const [id,...items] of gaps){
+      const c=current(db,id);
+      if(!c||edited.has(id)||c.trail.length||c.stage!=='已归档')continue;
+      for(const doc of items)if(c.files[doc]===c.key+'-0'+(docs.indexOf(doc)+1))delete c.files[doc];
+    }
+    db.archiveVersion=1;
+    return true;
+  }
+  function fullSeed(){return completeTerms(streetBase())}
+
   // 只接收本机位置索引。先按街道和完整门牌核对，不能按表格行号错位覆盖。
   function localSeed(rows){
-    const db=fullSeed(),vacant=new Set(),index=new Map();
+    const db=streetBase(),vacant=new Set(),index=new Map();
     for(const u of db.units){
       for(const address of u.aliases||[u.location])index.set(u.street+'|'+address,u);
     }
@@ -621,31 +696,61 @@
     for(const u of db.units){
       const name=names.get(u.id);
       if(name==='空铺')vacant.add(u.id);
-      const floors=floorAreas[u.id];
       if(areas.has(u.id)){
         u.area=areas.get(u.id);u.areaSource='本地清单';
-      }else if(floors){
-        u.areaSource='样例参考';
-      }else{
-        u.area=null;delete u.areaSource;
+        u.remark=u.aliases?'两间联租，共用一份档案。':'按清单面积计租，物业费与推广费按月结算。';
       }
-      u.remark=u.aliases?'两间联租，共用一份档案。':'';
-      if(!name)u.remark+='原表未填写店名。';
-      if(!areas.has(u.id)&&floors)u.remark+=floors.map((n,i)=>(i?'二':'一')+'楼 '+n+' ㎡').join('，')+'（样例参考）';
-      // 业态只作演示，避免保留原合成店名对应的无关品类。
-      u.category=!name||vacant.has(u.id)?'待定':/银行/.test(name)?'金融服务':
+      if(vacant.has(u.id)){
+        u.remark='沿街门面，建议引入'+u.category+'业态。';
+        continue;
+      }
+      // 缺名时沿用该门牌在全街账套中的店名和业态。清单有名称时优先按实际店名分类。
+      if(!name)continue;
+      u.category=/银行/.test(name)?'金融服务':
         /药房|药店|诊所|医院/.test(name)?'医药健康':/宾馆|酒店|民宿/.test(name)?'住宿':
-        /美发|理发|造型|美容|快递|驿站|照相|维修|洗染|养生/.test(name)?'生活服务':
-        /餐|小吃|饭|面馆|烧烤|早点|小酒馆|烤肉|熟食|火锅|馄饨/.test(name)?'餐饮':
-        /超市|便利|百货|文具|五金|水果|眼镜|烟酒|书店/.test(name)?'零售':'商业服务';
+        /咖啡|奶茶|茶饮|茶社|茶馆|果汁/.test(name)?'茶饮':/蛋糕|面包|烘焙|西饼/.test(name)?'烘焙':
+        /美发|理发|造型|美容|美甲|快递|驿站|照相|维修|洗染|洗衣|养生/.test(name)?'生活服务':
+        /餐|小吃|饭|面馆|烧烤|早点|小酒馆|烤肉|熟食|火锅|馄饨|快食|米线|面店|汉堡|炸鸡|麻辣烫/.test(name)?'餐饮':
+        /服装|服饰|女装|男装|童装|内衣|鞋/.test(name)?'服饰':/家居|家具|家纺|窗帘/.test(name)?'家居':
+        /超市|便利|百货|文具|五金|水果|眼镜|烟酒|书店|商行|专卖|手机/.test(name)?'零售':'商业服务';
     }
     db.contracts=db.contracts.filter(c=>!vacant.has(c.unit));
-    for(const c of db.contracts)c.tenant=names.get(c.unit)||'店名待核';
+    for(const c of db.contracts)c.tenant=names.get(c.unit)||c.tenant;
     db.bills=db.bills.filter(b=>!vacant.has(b.unit));
     db.finance=validateRows(ledger(db));
-    return db;
+    return completeTerms(db);
   }
-  const api={operatingStatuses,setOperatingStatus,removeOperatingStatus,localSeed,fullSeed,FULL_KEY,cycles,editLease,editUnit,completeRecord,review,topics,visits,followUp,DAY,PERIOD,KEY,STREET_KEY,types,steps,actions,docs,sum,money,unit,version,current,next,latest,bill,person,record,address,areaText,segment,segments,renewalDates,owing,late,missing,status,totals,quote,advance,supplement,receive,saveDraft,plan,adjust,log,ledger,validateRows,reconcile,payload,readFinance,seed,directorySeed};
+  // 旧缓存按铺位和合同版本补缺，保留手工更正、空白选填项、新报价及全部财务记录。
+  function upgradeProfiles(db,seed){
+    if((db.directory&&!db.complete)||db.profileVersion)return;
+    const base=seed(),contracts=new Map(base.contracts.map(c=>[c.key,c]));
+    const edited=new Set(db.events.filter(e=>e.kind==='更新铺位资料').map(e=>e.id));
+    const codes=new Set(db.contracts.map(c=>c.code));
+    for(const u of db.units){
+      const src=unit(base,u.id);
+      if(u.area==null||u.areaSource==='样例参考'){
+        u.area??=src.area;
+        u.areaSource=src.areaSource;
+      }
+      if(!edited.has(u.id)){
+        if(!u.category||u.category==='待定'||db.localShops&&u.category==='商业服务')u.category=src.category;
+        if(!u.remark||/原表未填写店名|样例参考/.test(u.remark))u.remark=src.remark;
+      }
+    }
+    for(const c of db.contracts){
+      const src=contracts.get(c.key);
+      if(!src)continue;
+      if(c.tenant==='店名待核')c.tenant=src.tenant;
+      const initialOffer=!db.directory&&!c.lessee&&c.tenant===src.tenant;
+      if(initialOffer)c.lessee=src.lessee;
+      if((c.code===undefined||initialOffer&&!c.code)&&!codes.has(src.code))c.code=src.code;
+      if(c.goods===undefined||initialOffer&&!c.goods)c.goods=unit(db,c.unit).category;
+      if(c.cycle===undefined)c.cycle=src.cycle;
+      if(c.deposit===undefined||initialOffer&&c.deposit===null)c.deposit=src.deposit;
+    }
+    db.profileVersion=base.profileVersion;
+  }
+  const api={archiveGroups,archiveGap,initArchive,upgradeProfiles,operatingStatuses,setOperatingStatus,removeOperatingStatus,localSeed,fullSeed,FULL_KEY,cycles,editLease,editUnit,completeRecord,review,topics,visits,followUp,DAY,PERIOD,KEY,STREET_KEY,types,steps,actions,docs,sum,money,unit,version,current,next,latest,bill,person,record,address,areaText,segment,segments,renewalDates,owing,late,missing,status,totals,quote,advance,supplement,receive,saveDraft,plan,adjust,log,ledger,validateRows,reconcile,payload,readFinance,seed,directorySeed};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.Lease=api;
 })(globalThis);

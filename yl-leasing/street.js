@@ -18,8 +18,7 @@
     search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6',
     store:'M3 10l2-7h14l2 7M4 13v8h16v-8M9 21v-6h6v6M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0 M9 10l1-7m5 7-1-7',
     chart:'M3 20h18M6 16V9m6 7V4m6 12v-5',
-    chevron:'M9 5l7 7-7 7',locate:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
-    info:'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0 M12 11v5m0-9v.2'
+    chevron:'M9 5l7 7-7 7',locate:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0'
   };
   const icon=k=>`<svg width="17" height="17" viewBox="0 0 24 24" fill="${k==='play'?'currentColor':'none'}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`;
   const button=(action,label,symbol='',style='',val='')=>`<button type="button" data-sp="${action}" data-v="${val}" class="${style}">${symbol?icon(symbol):''}${label}</button>`;
@@ -40,7 +39,7 @@
     if(!ui.initialized){
       const d=entry.get('date');
       if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=min&&d<=max&&Number.isFinite(Date.parse(d))&&S.shift(d,0)===d)ui.date=d;
-      ui.city=!!(db.directory&&(entry.get('view')==='city'||db.complete&&!db.localShops&&!['unit','view','layer','scene'].some(k=>entry.has(k))));
+      ui.city=!!db.directory&&entry.get('view')==='city';
       ui.initialized=true;
     }
     if(ui.street&&L.unit(db,selected).street!==ui.street)ui.street='';
@@ -62,7 +61,7 @@
       <button class="sp-photo sp-panorama" type="button" data-sp="panorama" aria-label="打开沿街远景">
       <img alt="" src="./examples/street-panorama.webp"><span>沿街远景 ${icon('expand')}</span></button>`:'';
     const scalePicker=db.directory?`<div class="sp-scale" role="group" aria-label="街景范围">
-      ${button('city','全景','cube')}${button('detail','街段','store')}</div>`:'';
+      ${button('detail','街段','store')}${button('city','全景','cube')}</div>`:'';
     const panel=`<div class="sp-title"><h1>永联商业街</h1>${scenePicker}
       <div class="sp-tools"><div class="sp-roles" role="group" aria-label="切换岗位视图">${S.ROLES.map(r=>button('role',r,'','',r)).join('')}</div>
       <button type="button" data-sp="guide" class="sp-guide" title="自动巡街讲解">${icon('guide')}自动巡街</button>
@@ -72,7 +71,7 @@
           ${zoneTools}<div class="sp-resume" hidden>${button('resume','返回视频分镜','play','link')}<span>仅在本页暂存</span>${button('clearFilm','清除','','link')}</div>
           <div class="sp-viewport">
             <canvas aria-label="三维商业街，拖动旋转，按住 Shift 拖动平移，滚轮缩放，点击商铺查看档案"></canvas><div class="sp-pins"></div>
-            ${scalePicker}<div class="sp-corner"><span id="sp-stamp"></span>${control('info','info','查看数据口径')}</div>
+            ${scalePicker}
             <div class="sp-compass" aria-hidden="true"><svg viewBox="0 0 32 32" width="32" height="32"><path fill="currentColor" d="m16 2 8 26-8-6z"/><path fill="#f5fffa" d="m16 2-8 26 8-6z"/></svg></div>
             ${photoButton}
             <div class="sp-tour-top"><button type="button" data-act="close">${icon('arrow')}返回街区</button><span class="sp-place"></span></div>
@@ -96,8 +95,8 @@
           <div class="sp-select"><label for="sp-shop">${icon('store')}商户档案</label><select id="sp-shop" aria-label="选择铺位"></select></div>
           <div id="sp-detail"></div></section></aside>
       </section>
-      <section class="surface sp-follow"><div class="line"><h2 id="sp-list-title"></h2><span id="sp-source">${db.localShops?'招商台账 · 租约与账款模拟':db.complete?'合同、账款与铺位联动':db.directory?'店名与承租人已替换 · 财务模拟':'查看岗位模拟 · 合成数据'}</span>
-      <button type="button" data-sp="export" class="link" hidden>导出当前清单 CSV</button></div>
+      <section class="surface sp-follow"><div class="line"><h2 id="sp-list-title"></h2><span id="sp-source">${db.complete?'合同、账款与铺位联动':db.directory?'店名与承租人已替换 · 财务模拟':'查看岗位模拟 · 合成数据'}</span>
+      ${button('info','数据口径','','link')}<button type="button" data-sp="export" class="link" hidden>导出当前清单 CSV</button></div>
       <p id="sp-note"></p><div id="sp-tasks"></div></section>`;
     host.innerHTML=panel;
     let review=null,scene=null,playTimer=null,snapshot,unitId=selected,taskIds=[];
@@ -257,7 +256,7 @@
       if(!scene){
         exitTour();
         viewport.classList.add('sp-fallback');
-        viewport.innerHTML=photoButton+'<div class="sp-flat"></div><div class="map-readout"><b></b><span></span></div><span class="sp-flat-info">未启用 WebGL 2 · 平面回放</span>';
+        viewport.innerHTML='<div class="sp-flat"></div><div class="sp-caption">'+photoButton+'<div class="map-readout"><b></b><span></span></div><span class="sp-flat-info">未启用 WebGL 2 · 平面回放</span></div>';
       }
     }
     const item=()=>snapshot.items.find(x=>x.id===unitId);
@@ -280,12 +279,11 @@
         }
       }
       if(scene){
-        $('#sp-stamp').innerHTML='<i></i>'+(db.localShops?'模拟':s.tag)+'　'+s.date;
         if(scene.city)return scene.update(s,unitId,ui.filter);
         scene.update({...s,items:s.items.filter(x=>scene.contains(x.id))},unitId,ui.filter);
       }
       else{
-        $('.sp-flat').innerHTML=drawMap(db,unitId,s.items.filter(x=>!ui.filter||I.group(x)===ui.filter).map(x=>x.id),e,'0 0 960 560',s);
+        $('.sp-flat').innerHTML=drawMap(db,unitId,s.items.filter(x=>!ui.filter||I.group(x)===ui.filter).map(x=>x.id),e,null,s);
         bindMapReadout(viewport);
         const flat=$('.sp-flat'),plot=flat.querySelector('.selected').getBoundingClientRect();
         const rect=flat.getBoundingClientRect();
@@ -294,7 +292,7 @@
           const t=s.items.find(x=>x.id===node.dataset.id);
           const tone=t.insight?.tone||S.colors[t.state];
           node.style.setProperty('--tint',tone+(t.insight?'64':'2c'));node.style.setProperty('--edge',tone);
-          node.style.setProperty('--txt',unitId===t.id?'#fff':t.insight?'#132c42':tone);node.style.setProperty('--depth','#c0d6d1');
+          node.style.setProperty('--txt',unitId===t.id?'#fff':'#19384b');node.style.setProperty('--tone',tone);
         }
       }
     }
@@ -476,7 +474,7 @@
       if(snapshot.layer)return modal(snapshot.layer.name+' · 图层说明',`<div class="prose"><p>${snapshot.layer.note}</p>
         <p>图例统计所选街道和日期的档案数，点选一档可筛选并定位铺位。屋面与门前颜色表示分组，数字和位置均为演示。</p>
         <p>「经营测算」在${asOf}开放，结果不改变合同、预算和催缴。切回综合视图可查看岗位跟进清单。</p></div>`);
-      if(db.localShops)return modal('招商台账说明','<div class="prose"><p>店名和门牌取自招商组南北街台账。北街 92 处，南街 158 处。南街 1-2 号和 1-3 号联租，共 249 份档案。</p><p>原表未填写的名称标为待核，明确的空铺保留空置。面积单独标注来源，缺项待核。</p><p>业态、承租人、租约、账款和标记颜色用于业务模拟，不能作为实际签约、催缴或收款依据。</p></div>');
+      if(db.localShops)return modal('招商台账说明','<div class="prose"><p>北街 92 处，南街 158 处。南街 1-2 号和 1-3 号联租，共 249 份档案。</p><p>门牌匹配招商清单，缺项按铺型和业态补齐。明确的空铺保留空置，不生成合同和月账。</p><p>回看仅计入所选日期及之前的到账。签约、催缴和收款请以原合同及财务记录为准。</p></div>');
       if(db.complete)return modal('全街账套说明',`<div class="prose"><p>以 2026 年 12 月 15 日为基准日，北街 92 份、南街 157 份。南街 1 幢 2、3 号联租，共用一份档案。</p>
         <h3>数据范围</h3><p>本账套基于脱敏目录构建，用合成资料补齐缺项，并按到期续租、空铺入驻的情景展示完整经营过程。仅用于内部演练，不代表真实签约或收款。右上角可切换「南北街 · 原档」核对原记录。</p>
         <h3>收缴与时间轴</h3><p>本期为 2026 年 12 月月账，回看只计所选日及之前的到账。预算和经营测算不会生成应收。建筑位置、店面宽度和楼层均为示意。</p></div>`);

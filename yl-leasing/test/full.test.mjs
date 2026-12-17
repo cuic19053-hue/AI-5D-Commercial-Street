@@ -3,13 +3,29 @@ import assert from 'node:assert/strict';
 import L from '../domain.js';
 import S from '../timeline.js';
 
+test('初始合同和报价按铺型补充编号、店品和押金，不增加收费项目',()=>{
+  for(const db of [L.fullSeed(),L.seed()]){
+    assert.equal(new Set(db.contracts.map(c=>c.code)).size,db.contracts.length);
+    for(const c of db.contracts){
+      const u=L.unit(db,c.unit);
+      assert.ok(c.code&&c.goods&&c.lessee&&u.remark,c.key);
+      assert.equal(c.cycle,'月付');
+      assert.equal(c.deposit,c.rent*(u.area>=150||['餐饮','住宿','烘焙'].includes(u.category)?2:1));
+    }
+    for(const b of db.bills)assert.deepEqual(b.lines.map(line=>line.type),['rent','service','promo']);
+  }
+});
+
 test('全街每份档案都有经营主体、面积、有效合同、收费明细和核销记录',()=>{
   const db=L.fullSeed(),s=S.snapshot(db,L.DAY);
   assert.equal(s.count,249);
   assert.equal(db.bills.length,249);
-  assert.equal(db.contracts.length,307);
+  assert.equal(db.contracts.length,318);
+  assert.equal(db.contracts.filter(c=>c.signed).length,307);
   assert.equal(new Set(db.contracts.map(c=>c.key)).size,db.contracts.length);
-  assert.equal(new Set(db.contracts.flatMap(c=>Object.values(c.files))).size,db.contracts.length*L.docs.length);
+  const files=db.contracts.flatMap(c=>Object.values(c.files));
+  assert.equal(new Set(files).size,files.length);
+  assert.equal(files.length,307*4-7+2); // 归档缺 7 件，另有 2 份待用印合同已生成审批记录。
   const refs=new Set();
   for(const x of s.items){
     const {id,active:c}=x, u=L.unit(db,id), b=L.bill(db,id);
@@ -17,10 +33,12 @@ test('全街每份档案都有经营主体、面积、有效合同、收费明�
     assert.ok(!u.unknown&&!u.incomplete&&c&&b,id);
     assert.ok(c.tenant&&c.lessee&&c.rent>0,id);
     assert.doesNotMatch(c.tenant+c.lessee,/待核|空置招商|承租方 \d/);
-    const versions=db.contracts.filter(v=>v.unit===id).sort((a,b)=>a.start.localeCompare(b.start));
+    const versions=db.contracts.filter(v=>v.unit===id&&v.signed).sort((a,b)=>a.start.localeCompare(b.start));
     for(const [i,v] of versions.entries()){
       assert.ok(v.signed&&v.stage==='已归档'&&v.lessee&&v.tenant&&v.note,id);
-      assert.deepEqual(L.missing(v),[],id);
+      const gaps={'N-018':['移交清单'],'N-025':['归档回执'],'N-073':['移交清单'],
+        'S-055':['签章合同'],'S-079':['审批记录','归档回执'],'S-115':['审批记录']};
+      assert.deepEqual(L.missing(v),v===c&&gaps[id]||[],id);
       assert.equal(S.shift(v.start,0),v.start,id);
       assert.equal(S.shift(v.end,0),v.end,id);
       assert.ok(v.start<=v.end,id);
@@ -108,4 +126,53 @@ test('历史回看只显示当时有效合同的账款，续租首日之前不�
     b.receipts=[];
     assert.throws(()=>L.receive(db,id,'100','NEW-001',prev.active.end),/早于本期合同起租日/);
   }
+});
+
+test('续租待办、缺件和退回是可办理的版本，未用印不改变应收或已签预算',()=>{
+  const db=L.fullSeed(),groups=()=>L.archiveGroups(db.contracts);
+  const {active,open,missing,history}=groups();
+  assert.equal(active.length,249);
+  assert.equal(open.length,8);
+  assert.deepEqual(L.steps.slice(0,4).map(stage=>open.filter(c=>c.stage===stage).length),[2,2,2,2]);
+  assert.equal(missing.length,6);
+  assert.deepEqual(L.review(db).gaps.map(g=>g.key),missing.map(c=>c.key));
+  assert.equal(history.filter(c=>c.end<L.DAY).length,58);
+  const returned=history.filter(c=>c.stage==='已退回');
+  assert.equal(returned.length,3);
+  const before=structuredClone(L.totals(db));
+  for(const c of [...open,...returned]){
+    const cur=L.current(db,c.unit);
+    assert.notEqual(c,cur);
+    assert.equal(c.start,S.shift(cur.end,1));
+    assert.ok(!c.signed&&!L.plan(db,c.unit).leases.includes(c));
+    assert.equal(L.bill(db,c.unit).contract,cur.key);
+    if(c.stage==='已退回'){
+      assert.equal(c.trail.at(-1).action,'退回');
+      assert.ok(c.trail.at(-1).memo);
+      assert.equal(L.next(db,c.unit),undefined);
+      const quote=L.quote(db,{unit:c.unit,tenant:c.tenant,rent:c.rent/100,months:12,note:'已按退回原因调整'});
+      assert.equal(quote.v,c.v+1);
+      assert.ok(groups().history.includes(c));
+      L.advance(db,quote.key,quote.stage,'撤回测试',true);
+    }else{
+      assert.equal(L.next(db,c.unit),c);
+      while(c.stage!=='已归档')L.advance(db,c.key,c.stage,c.key+'-'+c.stage);
+      assert.ok(c.signed&&L.plan(db,c.unit).leases.includes(c));
+      assert.deepEqual(L.missing(c),[]);
+    }
+  }
+  assert.equal(groups().open.length,0);
+  for(const c of missing){
+    const count=groups().missing.length;
+    const items=L.missing(c);
+    for(const [i,doc] of items.entries()){
+      L.supplement(db,c.key,doc,'补录-'+c.key+'-'+doc);
+      assert.equal(groups().missing.length,count-(i===items.length-1?1:0));
+    }
+  }
+  assert.equal(groups().missing.length,0);
+  assert.equal(L.review(db).gaps.length,0);
+  assert.equal(L.initArchive(db),false);
+  assert.deepEqual(L.totals(db),before);
+  assert.deepEqual(L.reconcile(db).filter(r=>r.state!=='一致'),[]);
 });

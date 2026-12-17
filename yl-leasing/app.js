@@ -50,13 +50,22 @@
   const startUnit=directory?'N-001':'A-103';
   const addr=id=>e(L.address(db,id));
   const area=u=>u.area?u.area+' ㎡'+(u.areaSource?'<small>'+e(u.areaSource)+'</small>':''):'待核';
-  let zone='';
+  let zone='',mapMetric='area';
+  const verticalMap=matchMedia('(max-width:680px)');
+  verticalMap.addEventListener('change',()=>{
+    if(page!==0||mode!=='map')return;
+    scale=1;pan=[0,0];updateHome();
+  });
   let db,storage=true,recovery=false;
   try{
     const raw=localStorage.getItem(storageKey);
     db=raw?JSON.parse(raw):seed();
     if(!db.units||db.units.length!==(directory?249:16)||!!db.directory!==directory||!!db.complete!==complete||!!db.localShops!==local||!db.events||!db.plans)throw Error();
     L.payload(db);
+    if(raw){
+      L.upgradeProfiles(db,seed);
+      if(L.initArchive(db))persist();
+    }
   }catch(err){db=seed();storage=false;recovery=true}
   let street=null,focusList='overdue',page=location.hash==='#ledger'?0:5, selected=startUnit, mode='map', filter='', q='', scale=1, pan=[0,0], timer, upload=null;
   const target=new URLSearchParams(location.search).get('unit');
@@ -89,7 +98,7 @@
         'aria-label="'+label+'"'+(page===i?' aria-current="page"':''));
     }).join('')}</nav>
     <div class="tools"><select class="sample" id="dataset" aria-label="切换演示数据">
-      ${source?'<option value="local" '+(local?'selected':'')+'>招商 · 业务模拟</option>':''}
+      ${source?'<option value="local" '+(local?'selected':'')+'>招商 · 南北街</option>':''}
       <option value="full" ${complete&&!local?'selected':''}>全街 · 完整版</option>
       <option value="streets" ${directory&&!complete?'selected':''}>南北街 · 原档</option>
       <option value="demo" ${directory?'':'selected'}>16 铺 · 合成</option></select>${small('使用说明与计算规则','help','help')}${btn('<span>重置示例</span>','reset','','quiet','reset','aria-label="重置示例"')}</div></div>`;
@@ -125,6 +134,12 @@
     return `<div class="table-wrap ${cls}"><table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead>
     <tbody>${rows.join('')||`<tr><td class="empty" colspan="${heads.length}">${empty}</td></tr>`}</tbody></table></div>`;
   }
+  function checkTable(heads,rows,cls){
+    return table(heads,rows.map(cells=>'<tr>'+cells.map((cell,i)=>`<td data-label="${e(heads[i])}">${cell}</td>`).join('')+'</tr>'),'check-table '+cls);
+  }
+  const listNote=(title,detail)=>`<div class="list-note"><b>${title}</b><span>${detail}</span></div>`;
+  const noMatch=()=>`<div class="result">没有匹配「${e(q)}」的记录${btn('清除搜索','clearSearch','','link','close')}</div>`;
+  const counted=(label,n)=>n?label+' '+n:label;
   const kv=(a,b)=>`<div><dt>${a}</dt><dd>${b}</dd></div>`;
   function info(items){return `<dl class="gridinfo">${items.map(([k,v])=>kv(k,v)).join('')}</dl>`}
   const bar=(a,b)=>`<div class="progress"><i style="width:${Math.max(0,Math.min(100,b?a*100/b:0))}%"></i></div>`;
@@ -159,37 +174,48 @@
       searchUnit(u,q,L.DAY,ledgerStatuses.get(u.id)));
   }
   function locationTools(shown){
-    if(!directory)return '';
+    const metrics=mode==='map'&&shown.length?`<div class="map-metric" role="group" aria-label="铺位显示内容">
+      ${[['area','面积'],['rent','月租'],['end','到期日']].map(([key,label])=>btn(label,'mapMetric',key,'','','aria-pressed="'+(mapMetric===key)+'"')).join('')}
+    </div>`:'';
+    if(!directory)return metrics?`<div class="zone-bar">${metrics}</div>`:'';
     const here=L.unit(db,selected).section;
     const ids=new Set(shown.map(u=>u.section));
     const groups=L.segments(db).filter(u=>ids.has(u.section));
+    const index=groups.findIndex(g=>g.section===here);
+    const step=(direction,label)=>btn('','mapStep',direction,'quiet','right',
+      `aria-label="${label}" title="${label}" ${groups[index+direction]?'':'disabled'}`);
     return `<div class="zone-bar">
       <div class="zones" role="group" aria-label="筛选街道">${['','北街','南街'].map(z=>btn((z||'全街')+' '+db.units.filter(u=>!z||u.street===z).length,'zone',z,'','','aria-pressed="'+(zone===z)+'"')).join('')}</div>
-      ${mode==='map'&&groups.length?`<div class="section-picker"><select id="section" aria-label="选择街段">${groups.map(g=>option(g.section,g.section,here)).join('')}</select></div>`:'<span class="muted">按'+asOf+'显示</span>'}
+      ${mode==='map'&&groups.length?`<div class="section-picker">${step(-1,'上一街段')}<select id="section" aria-label="选择街段">${groups.map(g=>option(g.section,g.section,here)).join('')}</select>${step(1,'下一街段')}</div>`:'<span class="muted">按'+asOf+'显示</span>'}
+      ${metrics}
     </div>`;
   }
   function view(){
-    const w=960/scale,h=560/scale;
-    pan[0]=Math.max(0,Math.min(960-w,pan[0]));pan[1]=Math.max(0,Math.min(560-h,pan[1]));
+    const w=drawMap.mapWidth/scale,h=drawMap.mapHeight/scale;
+    pan[0]=Math.max(0,Math.min(drawMap.mapWidth-w,pan[0]));pan[1]=Math.max(0,Math.min(drawMap.mapHeight-h,pan[1]));
     return [pan[0],pan[1],w,h].join(' ');
   }
   function mapContent(){
     const shown=matches();
     const states=db.units.filter(u=>!zone||u.street===zone).map(u=>L.status(db,u.id));
     const stateNames=['在租','欠缴','已到期','待核','待签','空置','待起租'].filter(s=>states.includes(s)||s===filter);
-    return `<div class="panel-head"><h2>铺位分布</h2><div class="legend">
+    const count=mode==='map'&&shown.length?'<small>本段 '+L.segment(db,selected).length+' 铺</small>':'';
+    const downloadUnits=btn('<span>导出台账</span>','csv','units','link','download','aria-label="导出台账" title="导出台账"');
+    return `<div class="panel-head"><h2>铺位分布${count}</h2><div class="legend">
       ${stateNames.map(s=>btn(`<i data-status="${s}"></i>${s} ${states.filter(state=>state===s).length}`,'status',s,filter===s?'on':'','','aria-pressed="'+(filter===s)+'"')).join('')}
       </div><div class="switch">${btn('地图','mode','map',mode==='map'?'on':'','map')}${btn('台账','mode','list',mode==='list'?'on':'','table')}</div></div>
       ${locationTools(shown)}
       ${q||filter?`<div class="result"><span>匹配 ${shown.length} 个铺位${q?'（含历史合同）':''}</span>${btn('清除筛选','clear','','link')}</div>`:''}
-      ${mode==='map'&&!shown.length?'<p class="empty">没有符合条件的铺位</p>':mode==='map'?`<div class="map-shell"><div class="map-stage">${drawMap(db,selected,shown.map(u=>u.id),e,view())}
-      <div class="zoom">${small('放大','zoom','plus','1')}${small('缩小','zoom','minus','-1')}${small('恢复全图','zoom','expand','0')}</div></div>
-      <div class="map-readout"><b></b><span></span></div></div>`:
+      ${mode==='map'&&!shown.length?'<p class="empty">没有符合条件的铺位</p>':mode==='map'?`<div class="map-shell"><div class="map-stage">${drawMap(db,selected,shown.map(u=>u.id),e,view(),null,{vertical:verticalMap.matches,metric:mapMetric})}
+      </div><div class="map-strip"><div class="map-readout"><b></b><span></span></div>
+      <div class="zoom">${small('缩小','zoom','minus','-1')}<output aria-label="地图缩放比例">${scale*100}%</output>${small('放大','zoom','plus','1')}${small('恢复全图','zoom','expand','0')}</div>
+      ${downloadUnits}</div>
+      </div>`:
       table(['铺位号','店铺名','承租人','合同日期','面积（㎡）','状态','经营状态'],shown.map(u=>{
         const c=L.record(db,u.id);
-        return `<tr data-act="select" data-id="${u.id}" class="${u.id===selected?'chosen':''}"><td>${btn(addr(u.id),'select',u.id,'link')}${directory?'<small>'+e(u.id)+'</small>':''}</td><td>${e(c?.tenant||'—')}</td><td>${e(c?.lessee||(c?'待核':'—'))}</td><td>${c?(c.start||'待核')+' 至 '+(c.end||'待核'):'—'}${c&&!c.signed&&c.stage?'<small>拟定租期</small>':''}</td><td>${area(u)}</td><td>${badge(L.status(db,u.id))}</td><td>${e(ledgerStatuses.get(u.id))}</td></tr>`;
+        return `<tr data-act="select" data-id="${u.id}" class="${u.id===selected?'chosen':''}"><td>${btn(addr(u.id),'select',u.id,'link')}${directory?'<small>'+e(u.id)+'</small>':''}</td><td>${e(c?.tenant||(c?'待核':'空置招商'))}</td><td>${e(c?.lessee||(c?'待核':'待入驻'))}</td><td>${c?(c.start||'待核')+' 至 '+(c.end||'待核'):'未签约'}${c&&!c.signed&&c.stage?'<small>拟定租期</small>':''}</td><td>${area(u)}</td><td>${badge(L.status(db,u.id))}</td><td>${e(ledgerStatuses.get(u.id))}</td></tr>`;
       }),'ledger')}
-      <div class="map-foot"><span>${icon('calendar',15)} ${asOf} 2026 年 12 月 15 日</span>${btn('导出台账','csv','units','link','download')}</div>`;
+      ${mode==='list'?`<div class="map-foot"><span>${icon('calendar',15)} ${asOf} 2026 年 12 月 15 日</span>${downloadUnits}</div>`:''}`;
   }
   function contractLink(c){
     return `<button class="doc-link" data-act="detail" data-id="${c.key}"><span class="doc-icon">${icon('file',21)}</span>
@@ -199,9 +225,9 @@
     const id=selected,u=L.unit(db,id),state=L.status(db,id),c=L.current(db,id), n=L.next(db,id), t=L.record(db,id),b=L.bill(db,id);
     const balance=L.owing(b), ar=b?L.sum(b.lines.map(l=>l.amount)):0, paid=ar-balance;
     return `<div class="unit-title"><div class="avatar">${icon('store',27)}</div>
-      <div><h2>${addr(id)} ${badge(state)}</h2><p>${state==='已到期'?'上期 · ':''}${e(L.person(db,id))}
-        ${btn('经营状态 · '+e(ledgerStatuses.get(id)),'select',id,'link operating-link')}</p></div>${small('编辑铺位资料','editUnit','edit',id)}</div>
-      ${info([['建筑面积',area(u)],['规划业态',e(u.category)],[c?'合同月租':n?'拟定月租':t?.rent?'上期月租':'指导月租',yuan(t?.rent??u.guide)],directory?['承租人',e(t?.lessee||(t?'待核':'—'))]:['租金单价',num(Math.round((t?.rent??u.guide)/u.area))+' 元/㎡·月']])}
+      <div><h2>${e(L.person(db,id))} ${badge(state)}</h2><p>${directory?'<b>'+id+'</b> · ':''}${addr(id)}</p></div>${small('编辑铺位资料','editUnit','edit',id)}</div>
+      ${btn('经营状态 · '+e(ledgerStatuses.get(id)),'select',id,'link operating-link','right')}
+      ${info([['建筑面积',area(u)],['规划业态',e(u.category)],[c?'合同月租':n?'拟定月租':t?.rent?'上期月租':'指导月租',yuan(t?.rent??u.guide)],directory?['承租人',e(t?.lessee||(t?'待核':'待入驻'))]:['租金单价',num(Math.round((t?.rent??u.guide)/u.area))+' 元/㎡·月']])}
       ${directory&&t?.lessee?related(t.lessee,id):''}
       <section class="split"><div class="line"><h3>${c?'在租合同':n?'后续合同':'合同档案'}</h3>${c?btn('编辑租约','editLease',c.key,'link'):''}${btn('全部版本 ('+contracts(id).length+')','unitHistory',id,'link')}</div>
       ${t?.key?contractLink(t):u.unknown?'<p class="muted">'+(t.start||'起租日待核')+' 至 '+(t.end||'到期日待核')+'。未生成账单。</p>':'<p class="muted">暂无有效合同，可按指导价新建报价。</p>'}
@@ -218,9 +244,37 @@
     const rest=sameLessee(lessee,id);
     return rest.length?btn('同一承租方另有 '+rest.length+' 份档案','related',lessee,'link','store'):'';
   }
+  function followRow(id,description,action,tenant=L.person(db,id)){
+    return `<div class="follow-row"><b>${addr(id)}　${e(tenant)}</b><span>${e(description)}</span>${action}</div>`;
+  }
+  function reviewSuggestions(items){
+    const preview=(title,note,records,renderRow)=>listNote(title,note)+records.slice(0,5).map(renderRow).join('');
+    if(focusList==='gaps'){
+      return preview('材料齐全','以下按起租日降序排列，可查看各项材料编号。',archived(),c=>
+        followRow(c.unit,c.key+'　'+L.docs.length+' 项材料已登记',btn('复核材料','detail',c.key,'link'),c.tenant));
+    }
+    if(focusList==='visits'){
+      const finished=db.events.filter(event=>event.visit&&!event.visit.date);
+      if(finished.length)return preview('最近办结的回访','已安排的回访均已办结。',finished,({id,visit})=>
+        followRow(id,visit.topic+' · '+visit.memo,btn('查看档案','select',id,'link')));
+      if(items.overdue.length)return preview('建议回访','尚未安排回访，可优先联系以下欠缴商户。',items.overdue,({id,amount})=>
+        followRow(id,'待收款 '+yuan(amount),btn('安排回访','visit',id,'link')));
+      return preview('建议回访','按租约到期日排列，可提前沟通续租安排。',db.contracts.filter(c=>L.current(db,c.unit)===c).sort(byEnd),c=>
+        followRow(c.unit,c.end+' 到期',btn('安排回访','visit',c.unit,'link')));
+    }
+    if(focusList==='expiring'){
+      const upcoming=renewable();
+      if(upcoming.length)return preview('后续到期租约','30 天内没有待续租约，以下按到期日排列。',upcoming,c=>
+        followRow(c.unit,c.end+' 到期',btn('续租报价','quote',c.unit,'link')));
+      return preview('后续租约','查看已提交的后续报价和签约进度。',futureContracts(),c=>
+        followRow(c.unit,c.start+' 起租 · '+c.stage,btn('查看合同','detail',c.key,'link'),c.tenant));
+    }
+    return preview('本期无逾期欠缴','可查看各铺本月到账及核销明细。',db.bills,b=>
+      followRow(b.unit,'本月到账 '+yuan(total(b.receipts,'amount')),btn('收缴明细','bill',b.unit,'link')));
+  }
   function reviewPanel(){
     const items=L.review(db),list=items[focusList];
-    const options=[['overdue','欠缴 '+items.overdue.length],['gaps','缺件 '+items.gaps.length],['expiring','临期 '+items.expiring.length],['visits','回访 '+items.visits.length]];
+    const options=[['overdue','欠缴'],['gaps','缺件'],['expiring','临期'],['visits','回访']];
     const rows=list.map(item=>{
       const id=item.id;
       let description,action;
@@ -237,45 +291,80 @@
         description=item.end+' 到期，剩余 '+item.days+' 天，'+(item.pending?L.version(db,item.pending).stage:'暂无后续报价');
         action=item.pending?btn('处理合同','detail',item.pending,'link'):btn('续租报价','quote',id,'link');
       }
-      return `<div class="follow-row"><b>${addr(id)}　${e(item.key?L.version(db,item.key).tenant:L.person(db,id))}</b><span>${e(description)}</span>${action}</div>`;
+      return followRow(id,description,action,item.key?L.version(db,item.key).tenant:L.person(db,id));
     });
     const hint={overdue:'按逾期天数、欠缴余额从高到低排列。',gaps:'比对归档材料清单，包含已到期历史合同。',expiring:'在租合同将在 30 天内到期，后续租约尚未用印。',visits:'按约定回访日排序。在店铺档案中可安排、改期或办结回访。'};
-    return `<div class="panel-head"><h2>跟进清单</h2><div class="filters">${options.map(([k,v])=>btn(v,'focusList',k,focusList===k?'on':'')).join('')}</div></div>
-      <p class="explain">${hint[focusList]}</p>${rows.join('')||'<div class="empty">当前没有此类待办</div>'}`;
+    return `<div class="panel-head"><h2>跟进清单</h2><div class="filters">${options.map(([k,v])=>btn(counted(v,items[k].length),'focusList',k,focusList===k?'on':'')).join('')}</div></div>
+      ${rows.length?'<p class="explain">'+hint[focusList]+'</p>'+rows.join(''):reviewSuggestions(items)}`;
   }
   function home(){
     return title('永联商业街',search('铺位号、店名、承租人、合同号或经营状态','铺号、店名或经营状态')+btn('新建报价','quote','','primary','plus'))+summary()+
       `<div class="workspace"><section class="surface map-panel" id="map-panel">${mapContent()}</section><aside id="inspector" class="surface">${inspector()}</aside></div><section class="surface follow" id="follow">${reviewPanel()}</section>`;
   }
-  const tabFilter=(list,selected)=>`<div class="filters">${list.map(([k,v])=>btn(v,'filter',k,k===selected?'on':'')).join('')}</div>`;
-  const signedMissing=c=>c.signed&&L.missing(c).length>0&&c.stage==='已归档';
-  const desc=c=>c.end<L.DAY?'历史到期':c.stage==='已退回'?'已退回':c.start>L.DAY?'后续版本':'当前在租';
-  function archive(){
-    return title('截至 '+L.DAY,search('店名、店品、面积、承租人')+btn('新建报价','quote','','primary','plus'))+
-      `<section class="surface panel"><div class="panel-head">${tabFilter([['','全部版本 '+db.contracts.length],['open','待处理 '+db.contracts.filter(c=>L.actions[c.stage]).length],['missing','归档缺件 '+db.contracts.filter(signedMissing).length],['history','历史与退回']],filter)}
-      ${btn('导出清单','csv','contracts','link','download')}</div>
-      <div id="archive-list">${archiveList()}</div></section>`;
-  }
+  const tabFilter=(list,selected)=>`<div class="filters">${list.map(([k,v])=>btn(v,'filter',k,k===selected?'on':'','','aria-pressed="'+(k===selected)+'"')).join('')}</div>`;
+  const desc=c=>c.stage==='已退回'?'已退回':c.end<L.DAY?'历史到期':c.start>L.DAY?c.signed?'已签待起租':'后续报价':'当前在租';
+  const byEnd=(a,b)=>a.end.localeCompare(b.end)||a.unit.localeCompare(b.unit);
+  const renewable=()=>db.contracts.filter(c=>c.signed&&c.start<=L.DAY&&c.end>=L.DAY&&!L.next(db,c.unit)).sort(byEnd);
+  const futureContracts=()=>db.contracts.filter(c=>c.stage!=='已退回'&&c.start>L.DAY).sort((a,b)=>a.start.localeCompare(b.start));
+  const archived=()=>db.contracts.filter(c=>c.stage==='已归档').sort((a,b)=>b.start.localeCompare(a.start)||a.unit.localeCompare(b.unit));
   const goodsOf=c=>c.goods||L.unit(db,c.unit).category;
   const feeCycle=c=>c.cycle||'月付';
-  function archiveList(){
+  const returnReason=c=>c.stage==='已退回'?(c.trail.find(t=>t.action==='退回')?.memo||c.note):'';
+  const archiveTabs=[['','全部版本'],['active','当前在租'],['open','待处理'],['missing','归档缺件'],['history','历史与退回']];
+  function archiveGroups(){
     const terms=q.trim().replace(/承租方\s+(?=\d)/g,'承租方').split(/\s+/).filter(Boolean);
     const list=db.contracts.filter(c=>{
-      if(filter==='open'&&!L.actions[c.stage]||filter==='missing'&&!signedMissing(c)||filter==='history'&&c.stage!=='已退回'&&c.end>=L.DAY)return false;
       if(!terms.length)return true;
       const u=L.unit(db,c.unit),fields=[...unitFields(c.unit),u.category,L.areaText(u),u.area?u.area+'平方米':'',u.remark,
         c.tenant,c.lessee||'承租人待核',c.goods,c.key,c.code,c.start,c.end,c.rent/100,num(c.rent),feeCycle(c),
-        c.deposit==null?'':c.deposit/100,c.note,c.stage,desc(c),...Object.values(c.files),...L.missing(c).map(k=>'缺'+k)];
+        c.deposit==null?'':c.deposit/100,c.note,c.stage,desc(c),returnReason(c),...Object.values(c.files),...(L.archiveGap(c)?L.missing(c).map(k=>'缺'+k):[])];
       return terms.every(t=>contains(t,...fields));
     });
-    return `<div class="archive-count"><b>${list.length} 份合同</b>多个关键词用空格分隔，也可搜索铺号、合同号、租期、月租和材料编号</div>`+
-      table(['铺位号','店铺名','店品 / 业态','承租人','面积（㎡）','合同编号 / 版本','租期','月租（元）','状态','材料','操作'],list.map(c=>{
+    return L.archiveGroups(list);
+  }
+  function archivePanel(){
+    const groups=archiveGroups();
+    return `<div class="panel-head">${tabFilter(archiveTabs.map(([k,label])=>[k,label+' '+groups[k].length]),filter)}
+      ${btn('导出清单','csv','contracts','link','download',groups[filter].length?'':'disabled')}</div>
+      <div id="archive-list">${archiveList(groups[filter])}</div>`;
+  }
+  function archive(){
+    return title('截至 '+L.DAY,search('店名、店品、面积、承租人')+btn('新建报价','quote','','primary','plus'))+
+      `<section class="surface panel" id="archive-panel">${archivePanel()}</section>`;
+  }
+  function materialList(list){
+    return checkTable(['铺位 / 店铺','合同编号',...L.docs,'操作'],list.map(c=>[
+      btn(addr(c.unit),'locate',c.unit,'link')+'<small>'+e(c.tenant||'店名待核')+'</small>',
+      e(c.code||c.no)+'<small>'+desc(c)+' · V'+c.v+'</small>',
+      ...L.docs.map(doc=>c.files[doc]?e(c.files[doc]):btn('缺件 · 补录','supplement',c.key,'link danger','',`data-doc="${doc}"`)),
+      btn('查看档案','detail',c.key,'link')
+    ]),'materials');
+  }
+  function archiveList(list){
+    if(!list.length){
+      if(q.trim())return noMatch();
+      const empty={open:'待办已全部处理。',missing:'归档材料已补齐。',history:'暂无到期或退回的版本。',active:'暂无生效中的租约。'};
+      return `<div class="result">${empty[filter]||'暂无合同版本。'}${btn('查看全部版本','filter','','link')}</div>`;
+    }
+    const n=list.length,returned=list.filter(c=>c.stage==='已退回').length;
+    const tasks=Object.keys(L.actions).map(stage=>[stage,list.filter(c=>c.stage===stage).length])
+      .filter(([,count])=>count).map(([stage,count])=>stage+' '+count).join(' · ');
+    const summary={
+      '':listNote(n+' 份合同版本','同一铺位可有多个版本。归档缺件是材料核查结果，不另计入总数。'),
+      active:listNote(n+' 份在租合同','按生效租期统计，包含欠缴但仍在租的铺位。'),
+      open:listNote(n+' 份待处理',tasks),
+      missing:listNote(n+' 份合同缺件','共缺 '+L.sum(list.map(c=>L.missing(c).length))+' 件材料，点击缺件处补录编号。'),
+      history:listNote(n+' 份历史与退回','历史到期 '+(n-returned)+' 份 · 已退回 '+returned+' 份')
+    }[filter];
+    if(filter==='missing')return summary+materialList(list);
+    return summary+table(['铺位号','店铺名','店品 / 业态','承租人','面积（㎡）','合同编号 / 版本','租期','月租（元）','状态','材料','操作'],list.map(c=>{
         const u=L.unit(db,c.unit);
         return `<tr><td>${btn(addr(c.unit),'locate',c.unit,'link')}${directory?'<small>'+u.id+'</small>':''}</td>
         <td><b>${e(c.tenant||'店名待核')}</b></td><td>${e(goodsOf(c))}</td><td>${e(c.lessee||'承租人待核')}</td><td>${u.area??'待核'}${u.areaSource?'<small>'+e(u.areaSource)+'</small>':''}</td>
-        <td>${btn(e(c.code||c.no),'detail',c.key,'link')}<small>${c.code?c.key:'V'+c.v} · ${desc(c)}</small></td>
-        <td>${c.start}<small>至 ${c.end}</small></td><td>${num(c.rent)}<small>${e(feeCycle(c))}</small></td><td>${badge(c.stage)}</td>
-        <td class="${signedMissing(c)?'danger':''}">${signedMissing(c)?'缺 '+L.missing(c).length+' 件':c.stage==='已退回'?'—':Object.keys(c.files).length+' / 4 件'}</td><td>${btn(L.actions[c.stage]?'去处理':'查看档案','detail',c.key,'link')}</td></tr>`;
+        <td>${btn(e(c.code||c.no),'detail',c.key,'link')}<small>${c.code?c.key:'V'+c.v}${c.stage==='已退回'?'':' · '+desc(c)}</small></td>
+        <td>${c.start}<small>至 ${c.end}</small></td><td>${num(c.rent)}<small>${e(feeCycle(c))}</small></td>
+        <td>${badge(c.stage)}${c.stage==='已退回'?'<small>'+e(returnReason(c))+'</small>':''}</td>
+        <td class="${L.archiveGap(c)?'danger':''}">${L.archiveGap(c)?'缺 '+L.missing(c).length+' 件':c.stage==='已退回'?'未归档':Object.keys(c.files).length+' / 4 件'}</td><td>${filter==='active'&&!L.next(db,c.unit)?btn('续租报价','quote',c.unit,'link'):btn(L.actions[c.stage]?'去处理':'查看档案','detail',c.key,'link')}</td></tr>`;
       }),'archive-table');
   }
   function collections(){
@@ -285,13 +374,27 @@
   }
   const draftValid=b=>b.draft&&!b.draft.partyChanged&&b.draft.balance===L.owing(b);
   function billList(){
-    const bs=db.bills.filter(b=>has(...unitFields(b.unit),L.record(db,b.unit)?.lessee,L.person(db,b.unit),b.contract,...b.receipts.map(r=>r.ref))&&(!filter||filter==='late'&&L.late(b)||filter==='done'&&!L.owing(b)||filter==='draft'&&b.draft)).sort((a,b)=>L.owing(b)-L.owing(a));
-    return table(['铺位 / 商户','应收','已到账','未核销','到期日','状态','操作'],bs.map(b=>{
+    let source=db.bills.filter(b=>!filter||filter==='late'&&L.late(b)||filter==='done'&&!L.owing(b)||filter==='draft'&&b.draft);
+    let note='';
+    if(!source.length){
+      if(filter==='draft'){
+        source=db.bills.filter(L.late);
+        note=listNote('可拟催缴草稿','以下逾期账单尚未保存草稿，点击「催缴草稿」可预览和编辑。');
+      }
+      if(!source.length){
+        source=db.bills;
+        note=listNote('本期收缴明细',filter==='done'?'本期账单均有未核销余额。':'本期没有逾期账单，无需催缴。');
+      }
+    }
+    const bs=source.filter(b=>has(...unitFields(b.unit),L.record(db,b.unit)?.lessee,L.person(db,b.unit),b.contract,...b.receipts.map(r=>r.ref))).sort((a,b)=>L.owing(b)-L.owing(a));
+    if(!bs.length&&q)return noMatch();
+    return note+checkTable(['铺位 / 商户','应收','已到账','未核销','到期日','状态','操作'],bs.map(b=>{
       const id=b.unit,bal=L.owing(b),ar=L.sum(b.lines.map(l=>l.amount));
-      return `<tr><td>${btn(addr(id),'locate',id,'link')}　${e(L.person(db,id))}</td><td>${num(ar)}</td><td>${num(ar-bal)}</td><td class="${bal?'danger':''}">${num(bal)}</td><td>${b.due}</td>
-      <td>${badge(bal?'欠缴':'已结清')}${b.draft?'<small>'+(draftValid(b)?'草稿待复核':'旧草稿失效')+'</small>':''}</td>
-      <td><div class="actions">${btn('明细','bill',id,'link')}${bal?btn('登记到账','receive',id,'link')+btn('催缴草稿','draft',id,'link'):''}</div></td></tr>`;
-    }));
+      return [btn(addr(id),'locate',id,'link')+'　'+e(L.person(db,id)),num(ar),num(ar-bal),
+        bal?'<span class="danger">'+num(bal)+'</span>':num(bal),b.due,
+        badge(bal?'欠缴':'已结清')+(b.draft?'<small>'+(draftValid(b)?'草稿待复核':'旧草稿失效')+'</small>':''),
+        `<div class="actions">${btn('明细','bill',id,'link')}${bal?btn('登记到账','receive',id,'link')+btn('催缴草稿','draft',id,'link'):''}</div>`];
+    }),'bill-table');
   }
   const plans=()=>db.units.map(u=>L.plan(db,u.id));
   const total=(list,key)=>L.sum(list.map(x=>x[key]));
@@ -312,21 +415,41 @@
         return `<tr><td>${btn(addr(p.id),'locate',p.id,'link')}　${e(L.person(db,p.id))}</td><td>${num(p.target)}</td>${Object.keys(L.types).map(k=>'<td>'+num(b?.lines.find(l=>l.type===k).amount||0)+'</td>').join('')}<td>${num(p.ar)}</td><td>${num(p.paid)}</td><td>${percent(p.ar,p.target)}${bar(p.ar,p.target)}</td><td>${btn('调整测算','adjust',p.id,'link')}</td></tr>`;
       }))}</section>`;
   }
+  function matchedSummary(ar,rc){
+    const groups=[];
+    for(const [name,entries] of [['应收 AR',ar],['到账 RC',rc]]){
+      for(const [type,label] of Object.entries(L.types)){
+        const part=entries.filter(r=>r.type===type);
+        if(!part.length)continue;
+        groups.push([name,label,part.length,num(total(part,'amount')),num(total(part,'finance')),delta(total(part,'diff')),
+          badge('一致'),btn('查看分录','filter',part[0].kind+'|'+type,'link')]);
+      }
+    }
+    return checkTable(['类别','科目','分录数','业务 / 元','财务 / 元','差额 / 元','状态','操作'],groups,'matched');
+  }
   function finance(){
     const rows=L.reconcile(db),bad=rows.filter(r=>r.state!=='一致'),ar=rows.filter(r=>r.kind==='AR'),rc=rows.filter(r=>r.kind==='RC');
+    const [kind,type]=filter.split('|'),summary=!kind&&!bad.length;
+    const shown=!kind?bad:kind==='all'?rows:rows.filter(r=>r.kind===kind&&(!type||type===r.type));
+    const label=kind==='AR'?'应收':'到账';
+    const note=summary?listNote(rows.length+' 条分录逐行核对一致','按科目汇总本月应收和到账，新增核销后需重新对账。'):
+      type?listNote(label+' · '+L.types[type]+'　'+shown.length+' 条',btn('查看全部'+label,'filter',kind,'link')):
+      `<p class="explain">以唯一业务键逐行匹配，差额为业务减财务。应收差额 <b>${yuan(total(ar,'diff'))}</b>　到账差额 <b>${yuan(total(rc,'diff'))}</b>　<span class="muted">独立财务快照，新增核销后需重新对账。</span></p>`;
     return title('2026 年 12 月',btn('导入财务回执','import','','','upload')+btn('导出接口 JSON','payload','','primary','download'))+
-      `<div class="summary surface">${metric('业务分录',L.ledger(db).length,'条','layer')}${metric('财务分录',db.finance.length,'条','file','sky')}${metric('一致',rows.length-bad.length,'条','sync')}${metric('待核对',bad.length,'条','warn','alert')}</div>
-      <section class="surface panel"><div class="panel-head">${tabFilter([['','差异明细'],['all','全部分录'],['AR','应收 AR'],['RC','到账 RC']],filter)}${btn('接口说明','schema','','link','help')}</div>
-      <p class="explain">以唯一业务键逐行匹配，差额为业务减财务。应收差额 <b>${yuan(total(ar,'diff'))}</b>　到账差额 <b>${yuan(total(rc,'diff'))}</b>　<span class="muted">独立财务快照，新增核销后需重新对账。</span></p>
-      ${table(['唯一业务键','铺号','科目','业务 / 元','财务 / 元','差额 / 元','状态'],rows.filter(r=>!filter?r.state!=='一致':filter==='all'||filter===r.kind).map(r=>
-      `<tr><td class="key">${e(r.key)}</td><td>${r.unit?btn(addr(r.unit),'bill',r.unit,'link'):'—'}</td><td>${L.types[r.type]||'—'}</td><td>${num(r.amount)}</td><td>${num(r.finance)}</td><td>${delta(r.diff)}</td><td>${badge(r.state,r.state==='一致'?'green':'red')}</td></tr>`),'','逐行核对一致，未发现差异')}</section>
-      <div class="supplement">${btn('下载差异 CSV','csv','diff','link','download')}${btn('模拟财务按业务全额入账','align','','','sync')}</div>`;
+      `<div class="summary surface">${metric('业务分录',L.ledger(db).length,'条','layer')}${metric('财务分录',db.finance.length,'条','file','sky')}${metric('一致',rows.length-bad.length,'条','sync')}${metric('待核对',bad.length,'条',bad.length?'warn':'check',bad.length?'alert':'')}</div>
+      <section class="surface panel"><div class="panel-head">${tabFilter([['','差异明细'],['all','全部分录'],['AR','应收 AR'],['RC','到账 RC']],kind)}${btn('接口说明','schema','','link','help')}</div>
+      ${note}
+      ${summary?matchedSummary(ar,rc):checkTable(['唯一业务键','铺号','科目','业务 / 元','财务 / 元','差额 / 元','状态'],shown.map(r=>[
+        '<span class="key">'+e(r.key)+'</span>',r.unit?btn(addr(r.unit),'bill',r.unit,'link'):'业务缺行',L.types[r.type||r.key.split('|').at(-1)],
+        num(r.amount),num(r.finance),delta(r.diff),badge(r.state,r.state==='一致'?'green':'red')
+      ]),'entries')}</section>
+      <div class="supplement">${btn(bad.length?'下载差异 CSV':'下载对账明细 CSV','csv',bad.length?'diff':'entries','link','download')}${btn('模拟财务按业务全额入账','align','','','sync')}</div>`;
   }
   function render(){
     street?.destroy();street=null;
     if(page===0)ledgerStatuses=new Map(StreetTime.snapshot(db,L.DAY).items.map(x=>[x.id,x.operatingStatus]));
     header();
-    main.innerHTML=(storage?'':'<div class="storage">本地存储不可用或原数据异常。本次仅在内存中操作，可导出后重置。</div>')+[home,archive,collections,budget,finance,()=>'<div id="street"></div>'][page]()+`<footer><span>永联商业街 · ${local?'店名来自招商台账 · 租约及账款为模拟':complete?'全街演示环境 · 数据仅供内部演练':directory?'位置和租期已脱敏，金额为模拟':'合成数据，仅供演示'}</span>${btn('推送记录','pushHistory','','link','mail')}${btn('操作记录 ('+db.events.length+')','log','','link','history')}</footer>`;
+    main.innerHTML=(storage?'':'<div class="storage">本地存储不可用或原数据异常。本次仅在内存中操作，可导出后重置。</div>')+[home,archive,collections,budget,finance,()=>'<div id="street"></div>'][page]()+`<footer><span>永联商业街 · ${local?'招商台账 · 南北街':complete?'全街台账 · 249 份档案':directory?'位置和租期已脱敏，金额为模拟':'合成数据，仅供演示'}</span>${btn('推送记录','pushHistory','','link','mail')}${btn('操作记录 ('+db.events.length+')','log','','link','history')}</footer>`;
     if(page===0)revealPlot();
     if(page===5)street=StreetPage.install({db,selected,pick:id=>selected=id,showShop,go:onAction,modal,showBrief,saveTable,searchUnit,escape:e});
   }
@@ -717,9 +840,9 @@
     const title=`<span class="shop-heading"><span class="avatar">${icon('store',26)}</span>
       <span><span class="shop-name-line">${e(name)} ${badge(x.base)}${x.renewal?badge('临期'):''}</span>
       <small>${e(x.address)}${directory?'　'+e(x.id):''}</small></span></span>
-      <small class="shop-date">${local?'租约与账款为模拟':'店铺档案'} · ${s.tag} ${s.date}</small>`;
+      <small class="shop-date">店铺档案 · ${s.tag} ${s.date}</small>`;
     const facts=[['规划业态',e(u.category)],['建筑面积',area(u)]];
-    if(ref?.goods)facts.push(['主营店品',e(ref.goods)]);
+    if(ref?.goods&&ref.goods!==u.category)facts.push(['主营店品',e(ref.goods)]);
     if(ref){
       const prior=ref===x.prior,quote=ref===x.pending;
       const rate=ref.rent&&u.area&&u.areaSource!=='上期参考'?'<small>'+num(Math.round(ref.rent/u.area))+' 元/㎡·月</small>':'';
@@ -891,7 +1014,7 @@
   }
   function help(){
     modal('演示说明与计算规则',`<div class="prose">
-    <p>${local?'本机招商台账按街道与门牌匹配店名，联铺共用一份档案。面积注明来源，缺项待核。业态、承租人、合同和账款仅用于模拟演练。选择「全街 · 完整版」可查看独立的合成演示。':complete?'全街完整版覆盖南北街 249 份档案，用独立的合成经营数据补齐面积、经营主体、租约、账款和材料索引。原到期、待核和空置铺位在此按续租或入驻情景展示，不能用来证明实际出租、收款或签约情况。原档与之前的修改可在右上角切回「南北街 · 原档」查看。':directory?'250 个位置中南街 1-2、3 号联租，合计 249 份档案。店名和承租人均为代称，面积仅少量合同可核，未提供的留空。有效租约覆盖率按档案数计算，已到期与待核不推定空置。所有金额均为模拟。':'本地合成场景。'}演示日固定为 2026 年 12 月 15 日。点击地图地块查看合同、登记到账或拟写催缴草稿。可切换台账，图例可按状态筛选。</p>
+    <p>${local?'本机招商台账按街道和门牌匹配，联铺共用一份档案。缺项按铺型和业态补齐，空铺不生成账单。签约和收款请以原合同及财务记录为准。':complete?'全街完整版覆盖南北街 249 份档案，用独立的合成经营数据补齐面积、经营主体、租约、账款和材料索引。原到期、待核和空置铺位在此按续租或入驻情景展示，不能用来证明实际出租、收款或签约情况。原档与之前的修改可在右上角切回「南北街 · 原档」查看。':directory?'250 个位置中南街 1-2、3 号联租，合计 249 份档案。店名和承租人均为代称，面积仅少量合同可核，未提供的留空。有效租约覆盖率按档案数计算，已到期与待核不推定空置。所有金额均为模拟。':'本地合成场景。'}演示日固定为 2026 年 12 月 15 日。点击地图地块查看合同、登记到账或拟写催缴草稿。可切换台账，图例可按状态筛选。</p>
     <h3>合同与档案</h3><p>空置铺默认 2027 年 1 月起租，在租铺从原合同到期次日开始。报价低于指导月租须特批，通过合同复核后才能用印、移交并归档。审批角色为模拟，补录仅记录材料编号。</p>
     <h3>应收与催缴</h3><p>月应收由合同租金、物业费和推广费组成。核销依次冲抵这三项。到期日早于演示日且余额大于零即为欠缴。催缴按逾期天数和余额套用模板，未接入任何发送服务。</p>
     <h3>预算与业财</h3><p>本月执行率分母为全铺指导租金加物业和推广费。2027 年预测按已用印租期覆盖的自然月天数比例计算。测算自年初起替换指定月数，未签月份计零。财务按唯一键逐条比对整数分。</p>
@@ -973,13 +1096,14 @@
         row.push(ledgerStatuses.get(u.id));
         return row;
       })],
-      contracts:()=>['合同档案',['铺位号','档案号','店铺名','主营店品','规划业态',partyLabel,'面积㎡','面积口径','合同编号','版本',rentLabel,'付款周期','押金元','起租','到期','状态','版本类型','依据',...L.docs],...db.contracts.map(c=>{
+      contracts:()=>['合同档案',['铺位号','档案号','店铺名','主营店品','规划业态',partyLabel,'面积㎡','面积口径','合同编号','版本',rentLabel,'付款周期','押金元','起租','到期','状态','版本类型','依据','退回原因',...L.docs],...archiveGroups()[filter].map(c=>{
         const u=L.unit(db,c.unit);
-        return [L.address(db,c.unit),u.id,c.tenant,goodsOf(c),u.category,c.lessee,u.area,u.areaSource,c.code||c.no,c.key,c.rent/100,feeCycle(c),c.deposit==null?'':c.deposit/100,c.start,c.end,c.stage,desc(c),c.note,...L.docs.map(k=>c.files[k])];
+        return [L.address(db,c.unit),u.id,c.tenant,goodsOf(c),u.category,c.lessee,u.area,u.areaSource,c.code||c.no,c.key,c.rent/100,feeCycle(c),c.deposit==null?'':c.deposit/100,c.start,c.end,c.stage,desc(c),c.note,returnReason(c),...L.docs.map(k=>c.files[k])];
       })],
       bills:()=>['收缴表',['铺位','商户','合同版本','到期日','应收元','已收元','余额元','流水号','催缴草稿状态'],...db.bills.map(b=>[L.address(db,b.unit),L.person(db,b.unit),b.contract,b.due,total(b.lines,'amount')/100,total(b.receipts,'amount')/100,L.owing(b)/100,b.receipts.map(r=>r.ref).join('、'),b.draft?(draftValid(b)?'已保存':'已失效'):''])],
       plans:()=>['预算',['铺位','12月预算元','应收元','已收元','2027已签元','调整月租元','月数','调整后元','增减元','依据'],...plans().map(p=>[L.address(db,p.id),p.target/100,p.ar/100,p.paid/100,p.base/100,db.plans[p.id]?db.plans[p.id].rent/100:null,db.plans[p.id]?.months,p.projected/100,p.diff/100,db.plans[p.id]?.note])],
-      diff:()=>['差异',['业务键','业务分','财务分','差额分','状态'],...L.reconcile(db).filter(r=>r.state!=='一致').map(r=>[r.key,r.amount,r.finance,r.diff,r.state])]
+      diff:()=>['差异',['业务键','业务分','财务分','差额分','状态'],...L.reconcile(db).filter(r=>r.state!=='一致').map(r=>[r.key,r.amount,r.finance,r.diff,r.state])],
+      entries:()=>['对账明细',['业务键','铺位','科目','业务分','财务分','差额分','状态'],...L.reconcile(db).map(r=>[r.key,r.unit&&L.address(db,r.unit),L.types[r.type],r.amount,r.finance,r.diff,r.state])]
     };
     const [name,...rows]=exports[key]();
     saveTable(name,rows);
@@ -989,35 +1113,65 @@
     download(name+'.csv','\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n'),'text/csv;charset=utf-8');
   }
   function updateHome(){
-    const scroll=$('.ledger')?.scrollTop, x=$('.map-stage')?.scrollLeft;
+    const scroll=$('.ledger')?.scrollTop;
     $('#map-panel').innerHTML=mapContent();$('#inspector').innerHTML=inspector();
     if(scroll&&$('.ledger'))$('.ledger').scrollTop=scroll;
     if(!matches().length)$('#inspector').innerHTML='<p class="muted">当前筛选无匹配铺位。</p>';
-    if($('.map-stage')){
-      if(x)$('.map-stage').scrollLeft=x;
-      if(scale>1)$('.site-map').classList.add('pannable');
-      revealPlot();
-    }
+    if($('.map-stage'))revealPlot();
   }
   function revealPlot(){
-    const map=$('.map-stage'),plot=$('.shop.selected:not(.dimmed)');
-    if(map)bindMapReadout($('.map-shell'));
-    if(!plot||!map||map.clientWidth===map.scrollWidth)return;
-    const area=map.getBoundingClientRect(),shop=plot.getBoundingClientRect();
-    if(shop.left<area.left||shop.right>area.right)map.scrollLeft+=(shop.left+shop.right-area.left-area.right)/2;
+    if(!$('.map-shell'))return;
+    bindMapReadout($('.map-shell'));
+    if(!verticalMap.matches)updateZoom();
   }
-  function zoom(direction){
+  function updateZoom(){
+    const svg=$('.map-stage .site-map');
+    svg.setAttribute('viewBox',view());
+    svg.classList.toggle('pannable',scale>1);
+    $('.zoom output').textContent=Math.round(scale*100)+'%';
+    $('.zoom [data-id="-1"]').disabled=scale===1;
+    $('.zoom [data-id="1"]').disabled=scale===2.5;
+  }
+  function centerPlot(plot){
+    const center=plot.transform.baseVal.getItem(0).matrix;
+    const bounds=plot.querySelector('.building').getBBox();
+    pan=[center.e+(bounds.width-drawMap.mapWidth/scale)/2,center.f+(bounds.height-drawMap.mapHeight/scale)/2];
+  }
+  function zoom(direction,point){
     const old=scale;
-    scale=direction?Math.min(2.5,Math.max(1,scale+.5*Number(direction))):1;
-    pan[0]+=480/old-480/scale;pan[1]+=280/old-280/scale;
-    $('.site-map').setAttribute('viewBox',view());
-    $('.site-map').classList.toggle('pannable',scale>1);
+    scale=direction?Math.min(2.5,Math.max(1,scale+Number(direction))):1;
+    const {mapWidth:w,mapHeight:h}=drawMap;
+    if(point){
+      pan[0]+=point.x*w*(1/old-1/scale);pan[1]+=point.y*h*(1/old-1/scale);
+    }else if(old===1&&scale>1){
+      centerPlot($('.map-stage .shop.selected'));
+    }else{
+      pan[0]+=w/2*(1/old-1/scale);pan[1]+=h/2*(1/old-1/scale);
+    }
+    updateZoom();
   }
+  // 触控板捏合、Ctrl / Command + 滚轮以光标为中心，普通滚动仍交给页面。
+  main.addEventListener('wheel',ev=>{
+    const svg=ev.target.closest('.map-stage .site-map');
+    if(!svg||verticalMap.matches||!(ev.ctrlKey||ev.metaKey)||!ev.deltaY)return;
+    ev.preventDefault();
+    const r=svg.getBoundingClientRect();
+    const delta=ev.deltaY*(ev.deltaMode?16:1);
+    zoom(-Math.sign(delta)*Math.min(.5,Math.abs(delta)*.01),{x:(ev.clientX-r.left)/r.width,y:(ev.clientY-r.top)/r.height});
+  },{passive:false});
+  main.addEventListener('focusin',ev=>{
+    const plot=ev.target.closest('.map-stage .shop');
+    if(!plot||scale===1)return;
+    const r=plot.querySelector('.building').getBoundingClientRect(),map=plot.ownerSVGElement.getBoundingClientRect();
+    if(r.left<map.left||r.right>map.right||r.top<map.top||r.bottom>map.bottom){
+      centerPlot(plot);updateZoom();
+    }
+  });
   let drag=null,suppress=false;
   main.addEventListener('pointerdown',ev=>{
     suppress=false;
-    const el=ev.target.closest('.site-map');
-    if(!el||scale===1)return;
+    const el=ev.target.closest('.map-stage .site-map');
+    if(!el||scale===1||ev.button!==0)return;
     drag={el,x:ev.clientX,y:ev.clientY,pan:[...pan]};
   });
   main.addEventListener('pointermove',ev=>{
@@ -1025,7 +1179,7 @@
     const {el,x,y,pan:pos}=drag;
     if(Math.abs(ev.clientX-x)+Math.abs(ev.clientY-y)<5)return;
     suppress=true;el.setPointerCapture(ev.pointerId);
-    const ratio=960/scale/el.getBoundingClientRect().width;
+    const ratio=drawMap.mapWidth/scale/el.getBoundingClientRect().width;
     pan=[pos[0]-(ev.clientX-x)*ratio,pos[1]-(ev.clientY-y)*ratio];el.setAttribute('viewBox',view());
   });
   for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>{drag=null});
@@ -1035,10 +1189,14 @@
       ev.preventDefault();onAction('select',el.dataset.id);
     }
   });
+  function changeSection(section,direction){
+    selected=matches().find(u=>u.section===section).id;
+    scale=1;pan=[0,0];updateHome();
+    const step=direction&&$('[data-act="mapStep"][data-id="'+direction+'"]:enabled');
+    (step||$('#section')).focus({preventScroll:true});
+  }
   main.addEventListener('input',ev=>{
-    if(ev.target.id==='section'){
-      selected=matches().find(u=>u.section===ev.target.value).id;scale=1;pan=[0,0];updateHome();return;
-    }
+    if(ev.target.id==='section')return changeSection(ev.target.value);
     if(ev.target.id!=='q')return;
     q=ev.target.value;
     if(page===0){
@@ -1046,7 +1204,7 @@
       if(shown.length&&!shown.some(u=>u.id===selected))selected=shown[0].id;
       if(q){scale=1;pan=[0,0]}
       updateHome();
-    }else if(page===1)$('#archive-list').innerHTML=archiveList();
+    }else if(page===1)$('#archive-panel').innerHTML=archivePanel();
     else $('#bill-list').innerHTML=billList();
   });
   function onAction(act,id='',el){
@@ -1056,10 +1214,18 @@
       case 'arrears':return navigate(2,'late');
       case 'locate':selected=id;mode='map';return navigate(0);
       case 'zone':zone=id;filter='';selected=matches()[0]?.id||selected;scale=1;pan=[0,0];return updateHome();
+      case 'mapStep':{
+        const select=$('#section');
+        return changeSection(select.options[select.selectedIndex+Number(id)].value,id);
+      }
       case 'related':zone='';mode='list';filter='';q=id;$('#q').value=q;updateHome();$('.ledger').scrollTop=0;return;
       case 'mode':mode=id;scale=1;pan=[0,0];return updateHome();
+      case 'mapMetric':
+        mapMetric=id;updateHome();
+        return $('[data-act=mapMetric][aria-pressed=true]').focus({preventScroll:true});
       case 'status':filter=filter===id?'':id;selected=matches()[0]?.id||selected;scale=1;pan=[0,0];return updateHome();
       case 'clear':zone='';q='';filter='';$('#q').value='';return updateHome();
+      case 'clearSearch':$('#q').value='';$('#q').dispatchEvent(new Event('input',{bubbles:true}));return $('#q').focus();
       case 'filter':filter=id;return render();
       case 'select':return openProfile(id);
       case 'visitShop':return openProfile(id,{label:'回访',ids:L.visits(db).map(v=>v.id)});
@@ -1079,7 +1245,7 @@
       case 'simReset':$('#form').reset();error('');return updatePreview();
       case 'visit':return visitForm(id);
       case 'finishVisit':return visitForm(id,true);
-      case 'zoom':return zoom(id==='0'?0:id);
+      case 'zoom':return zoom(Number(id)*.5);
       case 'focusList':focusList=id;$('#follow').innerHTML=reviewPanel();return;
       case 'complete':return completeRecord(id);
       case 'editUnit':return editUnit(id);

@@ -886,14 +886,14 @@
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     const byId=new Map(shops.map(s=>[s.id,s]));
     const raycaster=new T.Raycaster(),direction=new T.Vector3();
-    const cameras=host.querySelector('.sp-cameras'),stamp=host.querySelector('.sp-corner');
+    const cameras=host.querySelector('.sp-cameras'),scalePicker=host.querySelector('.sp-scale');
     const toggle=host.querySelector('.sp-front'),alongButton=host.querySelector('.sp-along');
     const compass=host.querySelector('.sp-compass svg');
     const preview=host.querySelector('.sp-preview');
     let width=0,height=0,frame=0,selection,activeFilter='',closed=false,reading=false;
     let directed=null;
     let rendered=null,flight=null,hovered=null,velocity=null,previous=0,quality=0;
-    let leftLimit=0,bottomLimit=0,toolsLeft=0,stampHeight=0;
+    let leftLimit=0,bottomLimit=0,toolsLeft=0,topLimit=0,photoLimit=0;
     let drag=null,pinch=null,arranging=false;
     const pointers=new Map();
     function targetPose(){
@@ -913,10 +913,13 @@
       schedule();
     }
     function bounds(){
-      leftLimit=stamp.offsetLeft+stamp.offsetWidth+6;
+      leftLimit=scalePicker?.offsetWidth?scalePicker.offsetLeft+scalePicker.offsetWidth+6:0;
       bottomLimit=cameras.offsetTop-5;toolsLeft=cameras.offsetLeft;
-      stampHeight=stamp.offsetTop+stamp.offsetHeight+8;
-      if(reading){leftLimit=width;stampHeight=width<=600?50:68}
+      const photo=host.querySelector('.sp-photo');
+      photoLimit=photo?.offsetHeight?photo.offsetTop-4:height-6;
+      const compassBox=compass.parentElement;
+      topLimit=compassBox.offsetTop+compassBox.offsetHeight+4;
+      if(reading){leftLimit=width;topLimit=width<=600?50:68}
     }
     function resize(){
       if(closed)return;
@@ -984,56 +987,72 @@
     }
     function drawPins(view){
       const {yaw,front,along,zoom}=state,target=byId.get(selection),used=[];
-      const close=front||along;
+      const close=front||along,overview=!close&&!reading&&!state.vista;
       host.classList.toggle('sp-scenic',state.vista&&!reading);
       compass.style.transform='rotate('+(-view.yaw)+'rad)';
       function markerY(x,y,w,h){
-        const min=x-w<leftLimit||x+w>width-64?stampHeight:5;
-        const max=x+w>toolsLeft?bottomLimit:!reading&&x-w<(width>780?280:155)?bottomLimit-35:height-6;
+        const min=x-w<leftLimit||x+w>width-64?topLimit:5;
+        const max=x+w>toolsLeft?bottomLimit:!reading&&x-w<(width>780?280:155)?photoLimit:height-6;
         return clamp(y,min+h,max-h);
       }
       function occupied(x,y,w,h){
         return used.some(r=>Math.abs(x-r.x)<w+r.w+2&&Math.abs(y-r.y)<h+r.h+2);
       }
-      const compact=width<680;
-      const dense=compact&&zoom<1&&view.pitch>1.45&&Math.abs(view.yaw)<.2;
-      for(const shop of [target,...shops.filter(s=>s!==target)]){
+      const compact=width<680,named=[];
+      const facing=Math.cos(view.yaw);
+      const overhead=overview&&view.pitch>1.1&&Math.abs(facing)>.5;
+      // 按两排屋脊中点统一判断可用空间。矮屏向街道内侧排字，避开左上角工具和底部照片。
+      const roofY=side=>(1-direction.set(0,target.anchor.y,side*Math.abs(target.z)).project(cam).y)*height/2;
+      const nearSide=Math.sign(facing);
+      const lowerLimit=Math.min(bottomLimit,photoLimit);
+      const nearY=overhead?roofY(nearSide):0,farY=overhead?roofY(-nearSide):0;
+      const inward=overhead&&(farY<topLimit+42||nearY>lowerLimit-42);
+      const nearShift=clamp(lowerLimit-10-nearY,-20,0),farShift=clamp(topLimit+10-farY,0,20);
+      // 同一镜头下先安排选中铺和本段，再处理旁边的街段。名称贴着屋脊排列，不上下找空位。
+      const others=shops.filter(s=>s!==target);
+      if(overview)others.sort((a,b)=>Number(b.board===target.board)-Number(a.board===target.board));
+      for(const shop of [target,...others]){
         const pin=shop.pin,active=selection===shop.id;
         const pos=direction.copy(close?shop.door:shop.anchor).project(cam);
         // 返回鸟瞰时屋脊可能短暂超出画面。优先跟随门头，并将选中标记留在可操作区域内。
         if(active&&flight&&pos.y>1)pos.copy(shop.door).project(cam);
-        const px=(pos.x+1)*width/2,py=(1-pos.y)*height/2;
+        const px=(pos.x+1)*width/2,py=(1-pos.y)*height/2+(overhead?(shop.side===nearSide?nearShift:farShift):0);
         const item=shop.item;
         if(!item)continue;
         if(!(active&&flight)&&(pos.z<0||pos.z>1||px<7||px>width-7||py<0||py>height||front&&shop.side!==target.side)){
           pin.style.visibility='hidden';continue;
         }
         pin.style.visibility='visible';
-        // 鸟瞰沿用白色店名牌。密集处先错开，确实放不下才收为原有的状态标记。
-        const overview=!close&&!reading&&!state.vista;
         const full=overview||active||(!compact&&width>825&&Math.abs(Math.sin(yaw))<.46)||zoom>1.4||close;
         const title=item.tenant==='店名待核'?item.address.replace(/^[南北]街/,''):item.tenant;
         const name=item.insight?.value||(item.active||item.next||item.pending?title:item.base==='空置'?'空铺':item.address.replace(/^[南北]街/,''));
-        const label=full?(item.insight||name.length<=6?name:name.slice(0,5)+'…'):shop.id;
+        const limit=overview?10:6;
+        const short=overview&&name.length>limit?name.split(/[（(【]/,1)[0].trim()||name:name;
+        const label=full?(item.insight||short.length<=limit?short:short.slice(0,limit-1)+'…'):shop.id;
         if(shop.name.textContent!==label)shop.name.textContent=label;
-        const half=(full?Math.max(label.length*6.45,19):18)+17;
+        const inlineHalf=(full?Math.max(label.length*6.45,19):18)+17;
+        let half=overview?label.length*(active?6.5:6)+(active?12:9):inlineHalf;
         let ax=clamp(px,half+3,width-half-3);
-        // 窄屏俯视时把文字分别放在两排屋脊外侧，留出中间一排可点的状态标记。
-        const dy=dense?shop.side*32:active?compact?-30:-22:-10;
+        // 斜视时统一向上，给店招和街道留出空间。
+        const below=overhead&&((shop.side===nearSide)!==inward);
+        const dy=overview?(below?26:-26):active?compact?-30:-22:-10;
         let ay=markerY(ax,py+dy,half,14);
         if(along&&!active&&occupied(ax,ay,11,10)){pin.style.visibility='hidden';continue}
         const faded=activeFilter&&StreetInsights.group(item)!==activeFilter;
-        if(overview&&!dense&&!active&&!faded&&occupied(ax,ay,half,13)){
-          const offsets=compact&&zoom<1?[shop.side*31]:[-30,31];
-          search:for(const offset of offsets){
-            const cy=markerY(ax,ay+offset,half,14);
-            for(const shift of [0,-12,12]){
-              const cx=clamp(ax+shift,half+3,width-half-3);
-              if(!occupied(cx,cy,half,13)){ax=cx;ay=cy;break search}
-            }
-          }
+        // 相邻同名只省略重复文字，两处门牌的状态点、预览和档案仍各自独立。
+        const repeated=overview&&!item.insight&&item.active&&named.some(other=>
+          other.side===shop.side&&other.board===shop.board&&Math.abs(other.i-shop.i)===1&&other.item.active?.tenant===item.tenant);
+        const aligned=overview&&Math.abs(ax-px)<2&&Math.abs(ay-py-dy)<1&&Math.abs(markerY(px,py,8,8)-py)<1;
+        if(active&&overview&&!aligned){
+          // 靠近工具栏或画面边缘时改回行内状态点，避免引线指向别的铺位。
+          half=inlineHalf;
+          ax=clamp(px,half+3,width-half-3);
+          ay=markerY(ax,py-22,half,16);
         }
-        const dot=!active&&(occupied(ax,ay,half,13)||!overview&&compact&&zoom<1.35&&!front||faded);
+        const dot=!active&&(occupied(ax,ay,half,13)||!overview&&compact&&zoom<1.35&&!front||
+          faded||repeated||overview&&(!aligned||occupied(px,py,8,8)));
+        pin.classList.toggle('roof-label',aligned&&!dot);
+        pin.classList.toggle('below',below&&!dot);
         if(dot){
           ax=clamp(px,10,width-10);
           ay=markerY(ax,py,9,9);
@@ -1047,6 +1066,9 @@
             }
             if(occupied(ax,ay,8,8)){pin.style.visibility='hidden';continue}
           }
+        }else if(overview){
+          named.push(shop);
+          if(aligned)used.push({x:px,y:py,w:6,h:6});
         }
         used.push({x:ax,y:ay,w:dot?8:half,h:dot?8:13});
         pin.classList.toggle('tiny',!!dot);
