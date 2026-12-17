@@ -3,6 +3,21 @@
   'use strict';
   const L=Lease,P=RentPlan,R=ContractReader;
   const names=Object.keys(R.labels);
+  // 下载版只提交脱敏文字。服务端固定识别任务，网页不持有模型凭据。
+  const reviewURL='https://moblm.com/lease-review/v1/terms';
+  async function review(text,signal){
+    const res=await fetch(reviewURL,{method:'POST',mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',
+      redirect:'error',cache:'no-store',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
+    if(res.status===429){
+      const seconds=Number(res.headers.get('Retry-After'));
+      return {notice:seconds>0&&seconds<=60?'请求较多，'+Math.ceil(seconds)+' 秒后可重试。':'已达到当前识别限额，请稍后再试。'};
+    }
+    if(!res.ok)throw Error();
+    const data=await res.json();
+    const values=R.candidates(text,data.values);
+    if(!Object.keys(values).length)throw Error();
+    return {values,reused:data.reused===true};
+  }
   const pricing=['start','end','basis','price','cycle','firstDue','freeStart','freeEnd'];
   function example(db){
     const u=db.units.find(u=>!u.unknown&&!L.next(db,u.id));
@@ -17,7 +32,9 @@
     const c=key?L.version(db,key):null,stored=c?.rentPlan;
     const service=location.hostname==='127.0.0.1'&&document.querySelector('meta[name="yl-contract"]');
     const token=service?.content,remote=service?.dataset?.remote==='1';
+    const download=location.protocol==='file:';
     const useAI=token&&service.dataset.offline!=='1';
+    const lifetime=new AbortController();
     const tag=(label,control)=>'<label class="field"><span>'+label+'</span>'+control+'</label>';
     const input=(k,type='text',attrs='',label=R.labels[k])=>tag(label,'<input name="'+k+'" type="'+type+'" '+attrs+'>');
     const select=(k,list,label=R.labels[k])=>tag(label,'<select name="'+k+'">'+list.map(([v,l])=>'<option value="'+e(v)+'">'+e(l)+'</option>').join('')+'</select>');
@@ -29,9 +46,10 @@
       <label class="field"><textarea data-source rows="8" aria-label="脱敏合同原文" placeholder="粘贴脱敏条款，保留租期、租金、缴款日和免租约定。也可直接在表单填写。"></textarea></label>
       <div class="line"><input type="file" hidden data-file accept=".txt${token?',.pdf,.png,.jpg,.jpeg':''}">
         ${action('file',token?'导入文件':'导入 TXT')}
-        ${action('extract',useAI?'AI 识别':'离线提取','primary')}</div>
+        ${action('extract',useAI||download&&navigator.onLine?'AI 识别':'离线提取','primary')}</div>
+      ${download?'<label class="confirm"><input type="checkbox" data-online '+(navigator.onLine?'checked':'')+'>联网识别，仅发送框内脱敏文字</label>':''}
       ${remote?'<p class="rp-caption">「AI 识别」会将框内文字发送至远端处理，原文件留在本机。</p>':''}
-      <p class="rp-caption">${token?'支持 TXT、PDF、JPG、PNG。':'离线版可粘贴文字或导入 TXT。'} 请使用脱敏资料，原文不入档。</p>
+      <p class="rp-caption">${token?'支持 TXT、PDF、JPG、PNG。':'可粘贴文字或导入 TXT。'} 请使用脱敏资料，原文不入档。</p>
       <div data-feedback role="status"></div>
     </section>`;
     const formBody=`<div class="rp">
@@ -68,6 +86,10 @@
     const dialog=document.querySelector('#dialog'),form=dialog.querySelector('form'),find=s=>form.querySelector(s);
     dialog.classList.add('rent-assistant');
     const field=k=>form.elements.namedItem(k),sourceBox=find('[data-source]'),status=find('[data-feedback]');
+    const online=find('[data-online]');
+    online?.addEventListener('change',()=>{
+      find('[data-rp="extract"]').textContent=online.checked?'AI 识别':'离线提取';
+    });
     const rows=find('[data-rows]'),summary=find('[data-summary]'),submit=find('[type=submit]');
     const values=()=>Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]));
     if(c){
@@ -131,8 +153,16 @@
       const text=sourceBox.value.trim();
       if(!text||text.length>6000)throw Error('请粘贴或截取 1 至 6000 字关键条款');
       if(changed()&&!confirm('重新提取会清除逐期修改，是否继续？'))return;
-      let ai;
-      if(useAI){
+      let ai,notice='';
+      if(online?.checked){
+        status.textContent='正在识别合同条款…';
+        try{
+          const result=await review(text,AbortSignal.any([lifetime.signal,AbortSignal.timeout(65000)]));
+          if(result.notice)notice=result.notice;
+          else ai=result;
+        }catch{notice='本次未收到 AI 结果。'}
+        if(lifetime.signal.aborted)return;
+      }else if(useAI){
         const provider=remote?'remote':'local';
         status.textContent='正在识别合同条款…';
         try{
@@ -152,8 +182,9 @@
         field(k).value=fields[k]||'';
       }
       if(!field('unit').value)warnings.push('请选择对应铺位');
-      const info=ai?'合同条款识别完成。':useAI?'':'离线规则提取。';
-      status.className=warnings.length?'rp-warning':info?'rp-ok':'';
+      const info=ai?(ai.reused?'已复用示例的 AI 识别结果。':'AI 合同条款识别完成。'):
+        notice?notice+'以下为离线预填。':useAI?'':'离线规则提取。';
+      status.className=warnings.length||notice?'rp-warning':info?'rp-ok':'';
       status.textContent=info+(warnings.join('，')||'请逐项复核后再保存。');
       lock(false);render();
     }
@@ -205,7 +236,7 @@
         status.textContent=text.length>6000?'请将原文精简到 6000 字以内，再识别。':'原文已读取，请核对后点击识别。';
       });
     };
-    dialog.addEventListener('close',()=>{sourceBox.value='';if(form.isConnected)form.remove()},{once:true});
+    dialog.addEventListener('close',()=>{lifetime.abort();sourceBox.value='';if(form.isConnected)form.remove()},{once:true});
     mode();render();
   };
   function history(db,c,e,yuan){

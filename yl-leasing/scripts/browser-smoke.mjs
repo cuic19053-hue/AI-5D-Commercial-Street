@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { preview } from './serve.mjs';
 import { createChannel } from './feishu.mjs';
 import { once } from 'node:events';
@@ -33,6 +34,57 @@ try{
   await once(server,'listening');
   const testOrigin='http://127.0.0.1:'+server.address().port;
   browser=await chromium.launch({channel:'chrome',headless:true});
+  // 模拟下载后的文件入口。拦截本页所有网络请求，测试不占用公共识别额度。
+  {
+    const review=await browser.newPage({viewport:{width:390,height:844}});
+    review.setDefaultTimeout(6000);
+    const requests=[];
+    let mode='ok';
+    await review.route(/^https?:/,async route=>{
+      const req=route.request();
+      const headers={'Access-Control-Allow-Origin':'null','Access-Control-Allow-Headers':'content-type',
+        'Access-Control-Allow-Methods':'POST','Access-Control-Expose-Headers':'Retry-After','Retry-After':'9'};
+      if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+      requests.push(req);
+      if(mode==='down')return route.abort();
+      if(mode==='limit')return route.fulfill({status:429,headers,json:{}});
+      await route.fulfill({status:200,headers,json:{values:{lessee:'春山商贸经营部',price:'99999',signed:true}}});
+    });
+    await review.goto(new URL('index.html',base).href);
+    const item=s=>review.locator(s).first();
+    await item('nav [aria-label="合同档案"]').click();
+    await item('[data-act=contractAI]').click();
+    await item('[data-file]').setInputFiles(fileURLToPath(new URL('examples/annual-lease.txt',base)));
+    const extract=async()=>{
+      await item('[data-rp=extract]').click();
+      await item('[data-rp=extract]:enabled').waitFor();
+      return item('[data-feedback]').innerText();
+    };
+    assert.equal(requests.length,0);
+    assert.match(await extract(),/AI 合同条款识别完成/);
+    assert.equal(requests.length,1);
+    const req=requests[0];
+    assert.equal(req.method(),'POST');
+    assert.equal(new URL(req.url()).protocol,'https:');
+    assert.deepEqual(req.postDataJSON(),{text:(await item('[data-source]').inputValue()).trim()});
+    assert.ok(!req.headers().authorization&&!req.headers().cookie);
+    assert.equal(await item('dialog [name=lessee]').inputValue(),'春山商贸经营部');
+    assert.equal(await item('dialog [name=price]').inputValue(),'79200');
+    assert.equal(await item('dialog [name=signed]').isChecked(),false);
+    assert.equal(await item('dialog [name=confirm]').isChecked(),false);
+    assert.equal(await item('dialog [data-amount]').inputValue(),'66000');
+    mode='limit';
+    assert.match(await extract(),/9 秒后可重试/);
+    mode='down';
+    assert.match(await extract(),/离线预填/);
+    await item('[data-online]').uncheck();
+    assert.match(await extract(),/离线规则提取/);
+    assert.equal(requests.length,3);
+    assert.equal(await item('dialog [name=lessee]').inputValue(),'');
+    assert.ok(await item('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await review.close();
+    console.log('下载版合同识别、最小化请求、限流与断网、脱机复核通过');
+  }
   const page=await browser.newPage({viewport:{width:1366,height:768},acceptDownloads:true});
   page.setDefaultTimeout(4000);
   page.on('request',req=>{
