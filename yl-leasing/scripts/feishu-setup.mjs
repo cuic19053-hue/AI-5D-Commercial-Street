@@ -62,7 +62,7 @@ export function settingsSource(file=configFile){
 export const dialogScript=`on run argv
   set promptText to item 1 of argv
   set wizardInput to item 2 of argv
-  set heading to "永联智街 · 飞书配置"
+  set heading to "基于 AI 与 5D 空间可视化的商业街运营管理平台 · 飞书配置"
   activate
   if wizardInput is "secret" then
     return text returned of (display dialog promptText with title heading default answer "" with hidden answer)
@@ -150,7 +150,7 @@ async function start(open){
   try{
     server.listen(8520,'127.0.0.1');
     await once(server,'listening');
-    console.log('永联智街已启动。保持这个终端窗口打开，按 Control + C 可停止。');
+    console.log('基于 AI 与 5D 空间可视化的商业街运营管理平台\n预览已启动。保持这个终端窗口打开，按 Control + C 可停止。');
   }catch(err){
     if(err.code!=='EADDRINUSE')throw err;
     const response=await fetch(url,{method:'HEAD',redirect:'error',signal:AbortSignal.timeout(2500)});

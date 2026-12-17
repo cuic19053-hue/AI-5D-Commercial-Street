@@ -30,6 +30,24 @@ svg{flex-shrink:0;vertical-align:middle}
 .bar,.brand,nav,.tools,.sample,.heading,.title,.actions,.search,.summary,.metric,.panel-head,.legend,.switch,.line,.map-foot,.unit-title,.filters,.dialog-head,.dialog-foot,.person,.item,.supplement,footer,.result{display:flex;align-items:center}
 .bar{height:72px;gap:clamp(20px,4vw,76px)}
 .brand{font-size:21px;font-weight:650;letter-spacing:2px;gap:11px;color:#fff;white-space:nowrap}
+.project-name{display:grid;gap:2px;line-height:1.25;font-size:18px;letter-spacing:.04em}
+.project-name small{font-size:12px;letter-spacing:.035em;font-weight:500;color:#b3e5df}
+@media(max-width:1280px){.project-name{font-size:16px;letter-spacing:.02em}}
+@media(max-width:680px){
+  .project-name{font-size:14px;letter-spacing:0}
+  .project-name small{font-size:10.5px;letter-spacing:0}
+}
+@media(max-width:374px){
+  #top .bar{column-gap:5px}
+  .project-name{font-size:13px}
+  .project-name small{font-size:10px}
+  #top .brand svg{width:23px;height:26px}
+}
+@media(max-width:349px){
+  #top .bar{width:calc(100% - 16px)}
+  #top .tools button{min-width:26px}
+  #top #dataset{padding-inline:1px}
+}
 nav{height:100%}
 nav button{position:relative;background:transparent;font-size:15px;height:100%;padding:0 4px;color:#c4d7e4;border:0;border-radius:0}
 nav button:hover{background:transparent;color:#fff}

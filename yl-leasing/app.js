@@ -91,7 +91,7 @@
         <path d="m2 20 17-10v6L7 23v10l12-7v6L2 42zM10 24l9-5v4l-9 5z"/>
         <path d="m23 10 17 10v22l-5-3V23l-3-2v16l-4-2V19l-1.5-1v16L23 32z"/>
       </g>
-    </svg>永联智街</div>
+    </svg><span class="project-name"><small>基于 AI 与 5D 空间可视化的</small>商业街运营管理平台</span></div>
     <nav aria-label="业务模块">${[5,0,1,2,3,4].map(i=>{
       const [symbol,label]=tabs[i],short=['铺位','合同','收缴','预算','对账','街区'][i];
       return btn('<span>'+label+'</span><span class="nav-short">'+short+'</span>','nav',i,page===i?'on':'',symbol,

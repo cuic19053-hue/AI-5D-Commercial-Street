@@ -39,7 +39,7 @@
     dialog.setAttribute('aria-label','永联商业街自动巡街讲解');
     dialog.innerHTML=`<div class="bg-screen">
       <div class="bg-world" aria-hidden="true"></div><div class="bg-veil"></div>
-      <div class="bg-top"><div class="bg-brand">永联智街</div>
+      <div class="bg-top"><div class="bg-brand"></div>
         <span class="bg-date">${escape(route.scope)}<i></i>${date.replaceAll('-','.')}<i></i>演示账套</span>
         <div class="bg-actions">${button('sound','关闭旁白')}${button('full','全屏')}${button('close','退出巡街')}</div>
       </div>
@@ -57,11 +57,12 @@
     const player=$('audio'),caption=$('.bg-caption'),counter=$('.bg-clock b');
     const steps=Array.from(dialog.querySelectorAll('[data-step]'));
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-    const logo=document.querySelector('.brand svg')?.cloneNode(true);
-    if(logo){
-      logo.querySelector('defs')?.remove();
-      $('.bg-brand').prepend(logo);
-    }
+    const brand=document.querySelector('#top .brand')?.cloneNode(true);
+    if(brand){
+      brand.querySelector('defs')?.remove();
+      brand.className='bg-brand';
+      $('.bg-brand').replaceWith(brand);
+    }else $('.bg-brand').textContent=document.title;
     document.body.append(dialog);
     dialog.showModal();
     control('pause').focus({preventScroll:true});

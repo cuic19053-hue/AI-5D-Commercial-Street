@@ -117,6 +117,9 @@ try{
   await $('.sp-pin.chosen[data-plot="N-001"]').waitFor();
   await page.goto(new URL('index.html',base).href);
   await $('.sp-pin.chosen[data-plot="N-001"]').waitFor();
+  const projectName='基于 AI 与 5D 空间可视化的商业街运营管理平台';
+  assert.equal(await page.title(),projectName);
+  assert.equal(await $('#top .project-name').textContent(),projectName);
   assert.deepEqual(await $('.sp-scale button').allTextContents(),['街段','全景']);
   assert.equal(await $('.sp-scale [aria-pressed=true]').getAttribute('data-sp'),'detail');
   assert.equal(await $('.sp-viewport .sp-corner, .sp-viewport [data-sp=info], #sp-stamp').count(),0);
@@ -177,6 +180,7 @@ try{
   const guide=k=>$('[data-guide="'+k+'"]').click();
   await sp('guide');
   await $('#briefing[open][data-state="playing"] .bg-scene.active canvas').waitFor();
+  assert.equal(await $('#briefing .project-name').textContent(),projectName);
   await page.waitForFunction(()=>document.querySelector('#briefing audio')?.currentTime>0);
   assert.match(await text('.bg-content'),/永联商业街.*249.*92.3%/s);
   await page.keyboard.press('Space');

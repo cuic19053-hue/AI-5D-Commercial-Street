@@ -1,4 +1,6 @@
-# 永联智街 · ADD 功能与验收方案
+# 基于 AI 与 5D 空间可视化的商业街运营管理平台
+
+**功能与验收方案**
 
 本次改动覆盖三套演示账。可双击 [index.html](./index.html) 离线使用。基准日为 2026 年 12 月 15 日，真实推送需单独启动本机服务。只使用合成或脱敏数据。
 
@@ -28,14 +30,14 @@
 
 先建仅有演示人员的测试群。以下步骤用于把一份岗位简报推送到一个群，并在一张独立多维表格里保留一条快照。群机器人与表格自建应用是两份独立的配置。仅需群推送与本机记录时，可跳过第 2、3 步。
 
-1. **添加群机器人。** 飞书桌面端打开测试群，右上角「… → 设置 → 群机器人 → 添加机器人 → 自定义机器人」。名称可填「永联智街助手」。建议启用签名校验，另设关键词时填 `永联商业街`。记下完整 Webhook 和签名密钥。实际接收群由 Webhook 决定，向导中的群名只作显示。[飞书自定义机器人指南](https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot?lang=zh-CN)
+1. **添加群机器人。** 飞书桌面端打开测试群，右上角「… → 设置 → 群机器人 → 添加机器人 → 自定义机器人」。名称可填「商业街运营助手」。建议启用签名校验，另设关键词时填 `永联商业街`。记下完整 Webhook 和签名密钥。实际接收群由 Webhook 决定，向导中的群名只作显示。[飞书自定义机器人指南](https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot?lang=zh-CN)
 2. **准备独立多维表格。** 在飞书云空间中新建多维表格「永联商业街运营」，新建数据表「推送记录」。按[九列表头](./examples/飞书推送记录表头.txt)设置字段，第一列为推送编号。九列均选文本，时间也保留为文本。选中该数据表，从浏览器地址栏复制含 `/base/…?table=tbl…` 的完整网址，向导会解析两个编号。向导不接受知识库 `/wiki/`、普通电子表格 `/sheets/` 或短链接。
 
    | 推送编号 | 推送时间 | 账套 | 业务日期 | 街道 | 岗位 | 接收群 | 推送状态 | 简报内容 |
    | --- | --- | --- | --- | --- | --- | --- | --- | --- |
    | 自动生成 | ISO 8601 UTC | 全街完整版 | 2026-12-15 | 北街 | 财务 | 演示群 | 已推送 | 本次确认的简报原文 |
 
-3. **授权应用。** 在[飞书开发者后台](https://open.feishu.cn/app)创建企业自建应用「永联智街记录助手」，无需给记录助手再开群消息权限。在「权限管理 → 开通权限」选择应用身份，开通 [新增记录](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-record/create?lang=zh-CN) `base:record:create` 和 [获取字段信息](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-field/list?lang=zh-CN) `base:field:read`。后者用于向导预检。进入「版本管理与发布 → 创建版本」，可用范围仅选操作人，按企业规则发布并确认生效。由表格所有者在表格右上角「… → 更多 → 添加文档应用」选择此应用并授予编辑权限。若启用高级权限，还须允许该应用读取表头和新增记录。到应用的「凭证与基础信息」复制 App ID 和 App Secret。[应用发布说明](https://open.feishu.cn/document/best-practices/intro-to-custom-app-review?lang=zh-CN) · [文档应用授权说明](https://open.feishu.cn/document/server-docs/docs/docs-overview?lang=zh-CN)
+3. **授权应用。** 在[飞书开发者后台](https://open.feishu.cn/app)创建企业自建应用「商业街简报记录助手」，无需给记录助手再开群消息权限。在「权限管理 → 开通权限」选择应用身份，开通 [新增记录](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-record/create?lang=zh-CN) `base:record:create` 和 [获取字段信息](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-field/list?lang=zh-CN) `base:field:read`。后者用于向导预检。进入「版本管理与发布 → 创建版本」，可用范围仅选操作人，按企业规则发布并确认生效。由表格所有者在表格右上角「… → 更多 → 添加文档应用」选择此应用并授予编辑权限。若启用高级权限，还须允许该应用读取表头和新增记录。到应用的「凭证与基础信息」复制 App ID 和 App Secret。[应用发布说明](https://open.feishu.cn/document/best-practices/intro-to-custom-app-review?lang=zh-CN) · [文档应用授权说明](https://open.feishu.cn/document/server-docs/docs/docs-overview?lang=zh-CN)
 4. **双击配置。** 在访达双击 [飞书配置与启动.command](./飞书配置与启动.command)，选择「同步多维表格」。依次输入群名、Webhook、签名密钥（未启用可留空）、多维表格完整网址、App ID 和 App Secret。向导只向飞书申请应用令牌、读取字段名称和类型，不发送群消息，不写入测试记录。字段有误时可在飞书改好再点「重新检查」。保存时凭据写入本机 `~/.config/yl-leasing/feishu.env`，权限为 `600`。凭据以明文保存在该文件内，仅本机当前用户可读写，勿上传或分享。
 5. **人工验收。** 仅在获得发送授权后，用不含外部联系人的内部演示群验证真实收发。 向导会打开[本机页面](http://127.0.0.1:8520/yl-leasing/)，保持运行服务的终端窗口打开。选「16 铺 · 合成 → 财务 → 飞书简报」，核对接收群、金额和推送内容。点「推送到飞书」并勾选后再点「确认推送」才实际发群。应看到群内一条简报、表内一条同编号记录，本机「推送记录」显示「已推送 / 已写入」。预检成功仅代表能读取字段。若推送成功而写表失败，修正授权后点「补写表格」，避免重发。仅本地模式下会显示「已推送 / 仅本地」。
 
@@ -45,7 +47,7 @@
 
 **可直接给飞书管理员的说明**
 
-> 请为永联智街测试创建企业自建应用「永联智街记录助手」，开通应用身份的新增记录（`base:record:create`）和获取字段信息（`base:field:read`），发布并确认生效。请将该应用添加为「永联商业街运营」多维表格的可编辑文档应用，允许向「推送记录」新增记录并读取表头。应用密钥请通过公司批准的保密渠道交给配置人员。
+> 请为商业街运营平台的推送测试创建企业自建应用「商业街简报记录助手」，开通应用身份的新增记录（`base:record:create`）和获取字段信息（`base:field:read`），发布并确认生效。请将该应用添加为「永联商业街运营」多维表格的可编辑文档应用，允许向「推送记录」新增记录并读取表头。应用密钥请通过公司批准的保密渠道交给配置人员。
 
 ### 手动配置（使用向导可跳过）
 

@@ -90,5 +90,5 @@ export function preview(source=createChannel(),{local=false,contractTools=local?
   });
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
-  preview(undefined,{local:true}).listen(8520,'127.0.0.1',()=>console.log('永联智街本地预览 http://127.0.0.1:8520/yl-leasing/'));
+  preview(undefined,{local:true}).listen(8520,'127.0.0.1',()=>console.log('基于 AI 与 5D 空间可视化的商业街运营管理平台\n本地预览 http://127.0.0.1:8520/yl-leasing/'));
 }
