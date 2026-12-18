@@ -2,6 +2,8 @@
 
 **同一间铺位，招商看到续租，财务看到欠款，档案馆能追到对应合同。** 永联 AI 入企黑客松 · 招商组「一铺一档与业财协同」原型，以铺位编号关联合同版本，用流水号和科目核对每笔到账。三维街区、时间轴和租务图层共用一份台账。
 
+**从合同到收款计划**　导入[文字 PDF](./yl-leasing/examples/annual-lease.pdf)、[扫描版 PDF](./yl-leasing/examples/annual-scan.pdf) 或[合同图片](./yl-leasing/examples/annual-lease.jpg)（JPG、JPEG、PNG），AI 可提取租期、租金、付款周期和免租条款。经办人可对照原文修改条款，系统据此重算每期应付日和金额，复核确认后再入档。
+
 据参赛团队转述，招商组试用后认为系统很顺手。下面用两组可复算的例子说明它能解决什么问题。数据来自 2026 年 12 月 15 日的全街演示账套，合同情景及金额均为合成数据。
 
 - **哪些铺位可以一起跟进？** 249 份档案中，37 铺欠缴，93 铺临期未续，两项同时命中 14 铺，涉及欠缴 92,400 元。两张清单共 130 条事项，按铺位去重后涉及 116 铺。每项任务仍单独保留，收齐欠款后续租提醒继续有效。
@@ -13,7 +15,11 @@
 
 ## 快速验证
 
-**下载即用**　选择「Code → Download ZIP」，解压后用 Chrome 或 Edge 双击打开 `yl-leasing/index.html`。进入「合同档案 → AI 识别合同」，点「填入示例」或导入 PDF、JPG、PNG、TXT。联网即可识别，无需账号、API 密钥或本地服务。核对首期应付 **66,000 元**、两年合计 **145,200 元**。取消「联网识别」可完全离线演练。
+**下载即用**　选择「Code → Download ZIP」，完整解压后用 Chrome 或 Edge 打开 `yl-leasing/index.html`。联网即可体验 AI 合同识别，无需注册、配置密钥或启动本地服务。
+
+1. 进入「合同档案 → AI 识别合同 → 导入文件」，选择 `yl-leasing/examples/annual-scan.pdf`。也可选择同目录下的 `annual-lease.jpg`。
+2. 核对左侧文字，点击「AI 识别」。示例合同年租 79,200 元，按年支付，前两个月免租，首期应付 **66,000 元**。
+3. 把付款周期改为「季付」，核对计划是否从 2 笔变成 8 笔。首期应付 **6,600 元**，两年合计仍为 **145,200 元**。
 
 **验证代码（可选）**　使用 Node.js（实测 v26.13.1），在**仓库根目录**运行以下命令，无需安装项目依赖。
 
@@ -34,7 +40,7 @@ node --test
 | 收入预算与执行 | 16 铺示例按租金、物业费、推广费汇总，满租月预算 303,000 元，应收 255,000 元，到账 218,800 元 | [预算测算](./yl-leasing/domain.js) · [预算测试](./yl-leasing/test/domain.test.mjs) |
 | 后续业财对接 | JSON 全量快照按业务键逐行匹配，区分缺行和金额不符，拒绝重复键、跨账套回执 | [交换格式](./yl-leasing/README.md#业财交换样例) · [同额错账测试](./yl-leasing/test/leasing-acceptance.test.mjs) |
 
-**AI 的职责与边界**　模型从脱敏文字提取候选条款，程序校验原文依据并按条款计算分期金额。经办人核对后才能入档。离线时使用规则提取。自动测试使用模拟模型响应，可验证字段处理和写入限制，不衡量真实模型准确率。[下载版识别](./yl-leasing/contract-assistant.js) · [候选校验](./yl-leasing/contract-reader.js) · [收款排期](./yl-leasing/rent-plan.js) · [异常用例](./yl-leasing/test/rent-plan.test.mjs)
+**AI 的职责与边界**　模型从脱敏文字提取候选条款，程序校验原文依据并按条款计算分期金额。经办人核对后才能入档。离线时使用规则提取。自动测试使用模拟模型响应，可验证字段处理和写入限制，不衡量真实模型准确率。[PDF 与图片读取](./yl-leasing/contract-import.js) · [候选校验](./yl-leasing/contract-reader.js) · [收款排期](./yl-leasing/rent-plan.js) · [异常用例](./yl-leasing/test/rent-plan.test.mjs)
 
 ## 既有基础与本次新增
 
@@ -46,7 +52,7 @@ node --test
 | 12 月 17 日，`e44fd23`、`fdb859b` | 扩展全街情景、联合跟进与经营测算，增加巡街讲解和可配置飞书推送，改进二维导览、归档缺件及退回处理 |
 | 12 月 17 日，`5bc6bf5` | 新增模型接口、合同候选字段复核、免租排期与逐期调整，保留修订前的计划 |
 | 12 月 17 日，`2e21959` | 补充两份合成合同、两种财务回执的生成脚本、9 项业务验收用例和离线界面验证记录 |
-| 下载版联网识别 | 在浏览器内读取文字 PDF、扫描 PDF 和合同图片。核对文字后可联网提取条款，支持离线预填和人工修改 |
+| 12 月 18 日，`1f911a8` | 下载版新增文字 PDF、扫描版 PDF 和合同图片识别。浏览器在本机读取原件，支持联网提取条款、离线预填和人工修改 |
 
 [Three.js 及 MIT 许可](./yl-leasing/vendor/THREE-LICENSE.txt) · [三维素材、来源与旁白说明](./yl-leasing/vendor/STREET-ASSETS.md)
 
@@ -81,15 +87,14 @@ node --test
 
 ## AI 合同识别与收款计划
 
-**合同上的年租、付款周期和免租期，怎样变成每期该收的钱？** AI 从合同原文提取候选条款，经办人对照原文逐项修改和确认。系统依据条款计算固定租金，保留每期的应付日、减免额和复核记录。
+**原件留在本机**　浏览器直接读取文字 PDF，对扫描页和图片进行文字识别（OCR）。导入时不上传文件。经办人可以先在左侧原文框修正识别错误、删去敏感信息，再点击「AI 识别」。联网识别只发送框内文字，断网或限流时仍可离线预填和人工复核。
 
-**用扫描件试一次**　点「导入文件」，选择解压目录里的 `yl-leasing/examples/annual-scan.pdf`。浏览器会把扫描页转成可编辑的文字。对照原件核对店名、金额和日期，确认已脱敏后点击「AI 识别」，检查承租人是否为「春山商贸经营部」。原件保留在本机，联网识别仅发送框内文字。断网或限流时仍可离线预填并人工复核。
+| 同一份合成合同 | 可核对的结果 |
+| --- | --- |
+| [文字 PDF](./yl-leasing/examples/annual-lease.pdf) · [TXT](./yl-leasing/examples/annual-lease.txt) | 从「交由春山商贸经营部承租」提取承租人，关联铺位 `N-001` |
+| [扫描版 PDF](./yl-leasing/examples/annual-scan.pdf) · [JPG](./yl-leasing/examples/annual-lease.jpg) · [PNG](./yl-leasing/examples/annual-lease.png) | 对照原件核实年租 79,200 元、首次应付日 2027 年 3 月 10 日、免租截止日 2027 年 4 月 30 日 |
 
-[文字 PDF](./yl-leasing/examples/annual-lease.pdf) · [扫描 PDF](./yl-leasing/examples/annual-scan.pdf) · [JPG](./yl-leasing/examples/annual-lease.jpg) · [PNG](./yl-leasing/examples/annual-lease.png) · [TXT](./yl-leasing/examples/annual-lease.txt) · [复核界面](./yl-leasing/examples/contract-review.jpg)
-
-1. **识别条款**　在「合同档案 → AI 识别合同」点「填入示例」。同一铺位的下一份合同为春山茶坊，2027 年 3 月 1 日起租，租期两年。
-2. **人工复核**　核对铺位、商户、租期、租金、付款周期和免租日期。遇到补充协议，可逐期修改应付日与金额并填写原因。
-3. **确认入档**　已签合同需核对签章索引、勾选复核确认后入档。未签合同走报价审批。入档后仍能修改收款计划、查看复核记录和导出明细。
+**人工复核与入档**　[复核窗口](./yl-leasing/examples/contract-review.jpg)支持修改条款和逐期调整应付日、金额。已签合同需核对签章索引、勾选复核确认后入档，未签合同走报价审批。入档后仍能更正收款计划、查看复核记录和导出明细。
 
 ### 为什么年租 79,200 元，首期只收 66,000 元？
 
@@ -103,7 +108,7 @@ node --test
 
 若改为**季付**，首个付款周期为 3 至 5 月，只有 5 月计租，首期应付 **6,600 元**。两年共 8 期，合计仍为 145,200 元。另支持月付、半年付和一次性付款。
 
-[启动与识别方式](./yl-leasing/README.md#选择识别方式) · [人工复核与更正](./yl-leasing/README.md#人工复核与更正) · [收款计划测试](./yl-leasing/test/rent-plan.test.mjs)
+[文件要求](./yl-leasing/README.md#导入合同文件) · [联网与离线识别](./yl-leasing/README.md#选择识别方式) · [人工复核与更正](./yl-leasing/README.md#人工复核与更正) · [收款计划测试](./yl-leasing/test/rent-plan.test.mjs)
 
 ## 数据与使用范围
 
