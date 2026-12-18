@@ -1,0 +1,2 @@
+examples/*.pdf binary
+vendor/contract/*.js -diff linguist-generated=true

@@ -44,12 +44,11 @@
     const source=`<section class="rp-source">
       <div class="line"><h3>合同原文</h3>${c?'':action('example','填入示例')}</div>
       <label class="field"><textarea data-source rows="8" aria-label="脱敏合同原文" placeholder="粘贴脱敏条款，保留租期、租金、缴款日和免租约定。也可直接在表单填写。"></textarea></label>
-      <div class="line"><input type="file" hidden data-file accept=".txt${token?',.pdf,.png,.jpg,.jpeg':''}">
-        ${action('file',token?'导入文件':'导入 TXT')}
+      <div class="line"><input type="file" hidden data-file accept=".txt,.pdf,.png,.jpg,.jpeg">
+        ${action('file','导入文件')}
         ${action('extract',useAI||download&&navigator.onLine?'AI 识别':'离线提取','primary')}</div>
       ${download?'<label class="confirm"><input type="checkbox" data-online '+(navigator.onLine?'checked':'')+'>联网识别，仅发送框内脱敏文字</label>':''}
       ${remote?'<p class="rp-caption">「AI 识别」会将框内文字发送至远端处理，原文件留在本机。</p>':''}
-      <p class="rp-caption">${token?'支持 TXT、PDF、JPG、PNG。':'可粘贴文字或导入 TXT。'} 请使用脱敏资料，原文不入档。</p>
       <div data-feedback role="status"></div>
     </section>`;
     const formBody=`<div class="rp">
@@ -226,14 +225,16 @@
       const file=ev.target.files[0];ev.target.value='';
       if(!file)return;
       run(async()=>{
-        if(file.size>8*1024*1024)throw Error('请上传 8 MB 内的脱敏文件');
-        status.textContent='正在读取合同…';
-        const txt=/\.txt$/i.test(file.name);
-        if(!txt&&(!token||!(/\.(pdf|png|jpe?g)$/i.test(file.name))))throw Error('不支持该格式，请粘贴合同条款');
-        const text=txt?await file.text():(await request(file,'application/octet-stream')).text;
-        if(!c)field('ref').value='';
-        sourceBox.value=text;
-        status.textContent=text.length>6000?'请将原文精简到 6000 字以内，再识别。':'原文已读取，请核对后点击识别。';
+        const button=find('[data-rp=file]');
+        status.textContent='';button.textContent='读取中…';
+        try{
+          const text=await ContractImport.read(file,lifetime.signal);
+          if(lifetime.signal.aborted)return;
+          if(!c)field('ref').value='';
+          sourceBox.value=text;sourceBox.scrollTop=0;lastText='';
+        }catch{
+          if(!lifetime.signal.aborted)throw Error('文件未读取');
+        }finally{button.textContent='导入文件'}
       });
     };
     dialog.addEventListener('close',()=>{lifetime.abort();sourceBox.value='';if(form.isConnected)form.remove()},{once:true});

@@ -54,6 +54,8 @@ node yl-leasing/examples/finance-demo.mjs corrected > 02-corrected.json
 
 ![离线提取主动保留冲突字段，等待经办人核对](./examples/contract-conflict.png)
 
+**文件导入复测**　依次导入[文字 PDF](./examples/annual-lease.pdf)、[模拟扫描 PDF](./examples/annual-scan.pdf)、[JPG](./examples/annual-lease.jpg) 和 [PNG](./examples/annual-lease.png)。这四份材料对应上表第一种情景。先核对文本框内的租金和日期，再点击识别。预期年付两笔，分别为 66,000 元、79,200 元，签章和复核确认均应保持未勾选。可把年付改成季付重算，验证两年总额一致。
+
 **模拟模型的测试范围**　第一份样例额外注入一条固定的模型回执，候选承租人能在摘录中找到，错误年租 99,999 元没有原文依据。程序采纳前者，保留原文年租 79,200 元。真实模型表现需用另选的脱敏合同和人工标注结果测量。
 
 ## 三个岗位如何核对同一份档案

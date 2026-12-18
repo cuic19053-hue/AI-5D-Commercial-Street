@@ -10,7 +10,7 @@ const base=new URL('../',import.meta.url);
 const assets=new Set(['index.html','style.css','street.css','presentation.css','elevation.svg','examples/south-aerial.jpg','examples/street-panorama.webp','examples/walkthrough-5d.mp4',
   'directory','domain','timeline','feishu-report','operations','footage','insights','vendor/three.min','vendor/street-assets','streetscape','frontage',
   'architecture','camera','scene','briefing','vendor/narration','presentation','street','map','push','app',
-  'rent-plan','contract-reader','contract-assistant','contract-assistant.css'].map(
+  'rent-plan','contract-reader','contract-import','vendor/contract/pdf','vendor/contract/ocr','contract-assistant','contract-assistant.css'].map(
     name=>/\.(html|css|svg|jpg|webp|mp4)$/.test(name)?name:name+'.js'));
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',jpg:'image/jpeg',webp:'image/webp',mp4:'video/mp4'};
 export function preview(source=createChannel(),{local=false,contractTools=local?contractProviders():{}}={}){

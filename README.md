@@ -13,7 +13,7 @@
 
 ## 快速验证
 
-**下载即用**　选择「Code → Download ZIP」，解压后用 Chrome 或 Edge 双击打开 `yl-leasing/index.html`。联网时进入「合同档案 → AI 识别合同 → 填入示例」，无需账号、API 密钥或本地服务。核对首期应付 **66,000 元**、两年合计 **145,200 元**。取消「联网识别」可完全离线演练。
+**下载即用**　选择「Code → Download ZIP」，解压后用 Chrome 或 Edge 双击打开 `yl-leasing/index.html`。进入「合同档案 → AI 识别合同」，点「填入示例」或导入 PDF、JPG、PNG、TXT。联网即可识别，无需账号、API 密钥或本地服务。核对首期应付 **66,000 元**、两年合计 **145,200 元**。取消「联网识别」可完全离线演练。
 
 **验证代码（可选）**　使用 Node.js（实测 v26.13.1），在**仓库根目录**运行以下命令，无需安装项目依赖。
 
@@ -46,7 +46,7 @@ node --test
 | 12 月 17 日，`e44fd23`、`fdb859b` | 扩展全街情景、联合跟进与经营测算，增加巡街讲解和可配置飞书推送，改进二维导览、归档缺件及退回处理 |
 | 12 月 17 日，`5bc6bf5` | 新增模型接口、合同候选字段复核、免租排期与逐期调整，保留修订前的计划 |
 | 12 月 17 日，`2e21959` | 补充两份合成合同、两种财务回执的生成脚本、9 项业务验收用例和离线界面验证记录 |
-| 下载版联网识别 | 双击文件即可体验 AI 提取，支持切换离线模式，保留人工复核和收款计划修改 |
+| 下载版联网识别 | 在浏览器内读取文字 PDF、扫描 PDF 和合同图片。核对文字后可联网提取条款，支持离线预填和人工修改 |
 
 [Three.js 及 MIT 许可](./yl-leasing/vendor/THREE-LICENSE.txt) · [三维素材、来源与旁白说明](./yl-leasing/vendor/STREET-ASSETS.md)
 
@@ -83,7 +83,9 @@ node --test
 
 **合同上的年租、付款周期和免租期，怎样变成每期该收的钱？** AI 从合同原文提取候选条款，经办人对照原文逐项修改和确认。系统依据条款计算固定租金，保留每期的应付日、减免额和复核记录。
 
-> **试一试**　导入[年付示例](./yl-leasing/examples/annual-lease.txt)，点击「AI 识别」，核对从自然语句中提取的承租人。打开页面、导入 TXT 都不会上传文件。联网识别仅发送文本框内的文字，请只用合成或脱敏资料。公共演示有用量限制，断网或限流时仍可离线预填并人工复核。[查看合同复核界面](./yl-leasing/examples/contract-review.jpg)
+**用扫描件试一次**　点「导入文件」，选择解压目录里的 `yl-leasing/examples/annual-scan.pdf`。浏览器会把扫描页转成可编辑的文字。对照原件核对店名、金额和日期，确认已脱敏后点击「AI 识别」，检查承租人是否为「春山商贸经营部」。原件保留在本机，联网识别仅发送框内文字。断网或限流时仍可离线预填并人工复核。
+
+[文字 PDF](./yl-leasing/examples/annual-lease.pdf) · [扫描 PDF](./yl-leasing/examples/annual-scan.pdf) · [JPG](./yl-leasing/examples/annual-lease.jpg) · [PNG](./yl-leasing/examples/annual-lease.png) · [TXT](./yl-leasing/examples/annual-lease.txt) · [复核界面](./yl-leasing/examples/contract-review.jpg)
 
 1. **识别条款**　在「合同档案 → AI 识别合同」点「填入示例」。同一铺位的下一份合同为春山茶坊，2027 年 3 月 1 日起租，租期两年。
 2. **人工复核**　核对铺位、商户、租期、租金、付款周期和免租日期。遇到补充协议，可逐期修改应付日与金额并填写原因。

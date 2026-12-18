@@ -82,8 +82,50 @@ try{
     assert.equal(requests.length,3);
     assert.equal(await item('dialog [name=lessee]').inputValue(),'');
     assert.ok(await item('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    // 从解压目录真实读取文件。OCR 使用随包组件，仅模拟最后一步的远程条款提取。
+    mode='ok';
+    await item('[data-online]').check();
+    assert.equal(await item('[data-rp=file]').innerText(),'导入文件');
+    assert.equal(await item('[data-file]').getAttribute('accept'),'.txt,.pdf,.png,.jpg,.jpeg');
+    const importFile=async input=>{
+      const count=requests.length;
+      await item('[data-file]').setInputFiles(input);
+      await item('[data-rp=extract]:enabled').waitFor({timeout:60000});
+      assert.equal(requests.length,count,'导入原件不发起远程请求');
+      return item('[data-source]').inputValue();
+    };
+    const resources=()=>review.evaluate(()=>performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/vendor/contract/')));
+    assert.deepEqual(await resources(),[]);
+    for(const file of ['annual-lease.pdf','annual-scan.pdf','annual-lease.jpg','annual-lease.png']){
+      await item('[data-source]').fill('');
+      const content=await importFile(fileURLToPath(new URL('examples/'+file,base)));
+      assert.match(content,/春山商贸经营部/,file);
+      assert.equal(await item('[data-feedback]').innerText(),'');
+      if(file==='annual-lease.pdf')assert.ok((await resources()).every(n=>!n.endsWith('/ocr.js')));
+      const edited=content.replace('春山茶坊','春山茶室');
+      await item('[data-source]').fill(edited);
+      assert.match(await extract(),/AI 合同条款识别完成/);
+      assert.deepEqual(requests.at(-1).postDataJSON(),{text:edited.trim()});
+      assert.equal(await item('dialog [name=tenant]').inputValue(),'春山茶室');
+      assert.equal(await item('dialog [name=unit]').inputValue(),'N-001');
+      assert.equal(await item('dialog [name=price]').inputValue(),'79200');
+      assert.deepEqual(await review.locator('dialog [data-amount]').evaluateAll(els=>els.map(el=>el.value)),['66000','79200']);
+      assert.equal(await item('dialog [name=confirm]').isChecked(),false);
+      assert.equal(await item('dialog [name=signed]').isChecked(),false);
+    }
+    const before=await item('[data-source]').inputValue();
+    for(const input of [
+      {name:'broken.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-broken')},
+      {name:'wrong.jpg',mimeType:'image/jpeg',buffer:Buffer.from('wrong')},
+      {name:'empty.txt',mimeType:'text/plain',buffer:Buffer.alloc(0)},
+      {name:'large.png',mimeType:'image/png',buffer:Buffer.alloc(8*1024*1024+1)}
+    ]){
+      assert.equal(await importFile(input),before);
+      assert.equal(await item('[data-feedback]').innerText(),'文件未读取');
+    }
+    assert.equal(requests.length,7);
     await review.close();
-    console.log('下载版合同识别、最小化请求、限流与断网、脱机复核通过');
+    console.log('下载版 TXT、PDF、扫描件、JPG、PNG、最小化请求、限流与断网、脱机复核通过');
   }
   const page=await browser.newPage({viewport:{width:1366,height:768},acceptDownloads:true});
   page.setDefaultTimeout(4000);
